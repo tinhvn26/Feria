@@ -14,5 +14,6 @@ export interface InventoryRepositories {
 
 export interface InventoryUnitOfWork {
   run<T>(work: (repositories: InventoryRepositories) => Promise<T>): Promise<T>;
+  runInTurn<T>(work: (repositories: InventoryRepositories) => Promise<T>): Promise<T>;
   read<T>(work: (repositories: InventoryRepositories) => Promise<T>): Promise<T>;
 }

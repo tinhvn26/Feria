@@ -90,7 +90,7 @@ describe('Inventory', () => {
 
   beforeAll(async () => {
     mediaDirectory = await mkdtemp(
-      join(tmpdir(), 'marketplate-inventory-media-e2e-'),
+      join(tmpdir(), 'marketplace-inventory-media-e2e-'),
     );
     vi.stubEnv('MEDIA_STORAGE_PATH', mediaDirectory);
     context = await createIdentityTestApp([
@@ -346,6 +346,29 @@ describe('Inventory', () => {
       .set(auth(seller))
       .send({ version: 0, name: 'x' })
       .expect(404);
+  });
+
+  it('gives administrators a store-wide stock overview, lowest first', async () => {
+    const main = await warehouse('main');
+    await receive(main.id, v1, 3);
+    await get('/admin/inventory/overview').expect(401);
+    await get('/admin/inventory/overview', seller).expect(403);
+    const all = (await get('/admin/inventory/overview?limit=100', admin).expect(200))
+      .body as { items: Array<{ variantId: string; available: number; shopId: string }> };
+    const ours = all.items.filter((row) => ([v1, v2, foreign] as string[]).includes(row.variantId));
+    // Ties on 0 go by product name: prod-mine before prod-other.
+    expect(ours.map((row) => [row.variantId, row.available])).toEqual([
+      [v2, 0],
+      [foreign, 0],
+      [v1, 3],
+    ]);
+    expect(all.items.map((row) => row.variantId)).not.toContain(platformVariant);
+    const sold = (
+      await get(`/admin/inventory/overview?maxAvailable=0&shopId=${shopId}`, admin).expect(200)
+    ).body as { items: Array<{ variantId: string }>; total: number };
+    expect(sold.items.map((row) => row.variantId)).toEqual([v2]);
+    expect(sold.total).toBe(1);
+    await get('/admin/inventory/overview?maxAvailable=-1', admin).expect(400);
   });
 
   it('reports availability publicly without quantities and ignores inactive warehouses', async () => {

@@ -15,10 +15,14 @@ import type { ShopAccess } from '../shops/contracts/shops.api.js';
 import { InventoryAvailabilityService } from './application/availability/inventory-availability.service.js';
 import { INVENTORY_UNIT_OF_WORK } from './application/ports/inventory-unit-of-work.js';
 import type { InventoryUnitOfWork } from './application/ports/inventory-unit-of-work.js';
+import { InventoryOverviewService } from './application/overview/inventory-overview.service.js';
+import { INVENTORY_OVERVIEW_READER } from './application/ports/inventory-overview.reader.js';
+import type { InventoryOverviewReader } from './application/ports/inventory-overview.reader.js';
 import { InventoryReservationService } from './application/reservations/inventory-reservation.service.js';
 import { InventoryStockService } from './application/stock/inventory-stock.service.js';
 import { InventoryWarehouseService } from './application/warehouses/inventory-warehouse.service.js';
 import { INVENTORY_RESERVATIONS } from './contracts/inventory.api.js';
+import { PrismaInventoryOverviewReader } from './infrastructure/persistence/prisma-inventory-overview.reader.js';
 import { PrismaInventoryUnitOfWork } from './infrastructure/persistence/prisma-inventory-unit-of-work.js';
 
 const ids = { next: randomUUID };
@@ -69,6 +73,16 @@ const clock = { now: () => new Date() };
       useExisting: InventoryReservationService,
     },
     {
+      provide: INVENTORY_OVERVIEW_READER,
+      useClass: PrismaInventoryOverviewReader,
+    },
+    {
+      provide: InventoryOverviewService,
+      inject: [INVENTORY_OVERVIEW_READER],
+      useFactory: (reader: InventoryOverviewReader) =>
+        new InventoryOverviewService(reader),
+    },
+    {
       provide: InventoryAvailabilityService,
       inject: [INVENTORY_UNIT_OF_WORK],
       useFactory: (unitOfWork: InventoryUnitOfWork) =>
@@ -80,6 +94,7 @@ const clock = { now: () => new Date() };
     InventoryWarehouseService,
     InventoryStockService,
     InventoryAvailabilityService,
+    InventoryOverviewService,
   ],
 })
 export class InventoryModule {}

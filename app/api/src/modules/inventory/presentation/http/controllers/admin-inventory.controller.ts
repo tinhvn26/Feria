@@ -12,12 +12,14 @@ import {
 } from '@nestjs/common';
 import { AdminRoleGuard } from '../../../../identity/contracts/identity.http.js';
 import type { ShopActor } from '../../../../shops/contracts/shops.api.js';
+import { InventoryOverviewService } from '../../../application/overview/inventory-overview.service.js';
 import { InventoryStockService } from '../../../application/stock/inventory-stock.service.js';
 import { InventoryWarehouseService } from '../../../application/warehouses/inventory-warehouse.service.js';
 import { CurrentInventoryActor } from '../decorators/inventory-actor.decorator.js';
 import {
   AdjustStockRequest,
   CreateWarehouseRequest,
+  OverviewQuery,
   ReceiveStockRequest,
   StockQuery,
   TransferStockRequest,
@@ -36,7 +38,17 @@ export class AdminInventoryController {
   constructor(
     private readonly warehouses: InventoryWarehouseService,
     private readonly stock: InventoryStockService,
+    private readonly overviewService: InventoryOverviewService,
   ) {}
+
+  /** Every shop's sellable variants, lowest available first. Not the platform warehouses below. */
+  @Get('overview')
+  overview(
+    @Query() query: OverviewQuery,
+    @CurrentInventoryActor() actor: ShopActor,
+  ) {
+    return this.overviewService.overview(query, actor);
+  }
 
   @Post('warehouses')
   createWarehouse(

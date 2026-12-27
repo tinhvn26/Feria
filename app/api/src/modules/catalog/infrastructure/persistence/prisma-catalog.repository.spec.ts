@@ -12,6 +12,10 @@ import {
   createTestDatabase,
   type TestDatabase,
 } from '../../../../../test/support/database.js';
+import {
+  catalogWriter,
+  type CatalogWriter,
+} from '../../../../../test/support/catalog-writer.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import type { Category } from '../../domain/entities/category.js';
 import type {
@@ -23,11 +27,10 @@ import {
   CatalogNotFoundError,
   CatalogVersionConflictError,
 } from '../../domain/errors/catalog.errors.js';
-import { PrismaCatalogRepository } from './prisma-catalog.repository.js';
 
 describe('PrismaCatalogRepository with PostgreSQL', () => {
   let prisma: PrismaService;
-  let repository: PrismaCatalogRepository;
+  let repository: CatalogWriter;
   let database: TestDatabase;
   let category: Category;
   const now = new Date('2026-10-27T03:00:00.000Z');
@@ -81,7 +84,7 @@ describe('PrismaCatalogRepository with PostgreSQL', () => {
     vi.stubEnv('DATABASE_URL', database.url);
     prisma = new PrismaService();
     await prisma.$connect();
-    repository = new PrismaCatalogRepository(prisma);
+    repository = catalogWriter(prisma);
   });
 
   beforeEach(async () => {
@@ -705,7 +708,7 @@ describe('PrismaCatalogRepository with PostgreSQL', () => {
     const otherPrisma = new PrismaService();
     await otherPrisma.$connect();
     try {
-      const otherRepository = new PrismaCatalogRepository(otherPrisma);
+      const otherRepository = catalogWriter(otherPrisma);
       const results = await Promise.allSettled([
         repository.deleteCategory(category.id, category.version, CONTEXT),
         otherRepository.createProduct(
@@ -942,7 +945,7 @@ describe('PrismaCatalogRepository with PostgreSQL', () => {
     const otherPrisma = new PrismaService();
     await otherPrisma.$connect();
     try {
-      const otherRepository = new PrismaCatalogRepository(otherPrisma);
+      const otherRepository = catalogWriter(otherPrisma);
       const results = await Promise.allSettled(
         [repository, otherRepository].map((writer, index) =>
           writer.saveProduct(
@@ -992,7 +995,7 @@ describe('PrismaCatalogRepository with PostgreSQL', () => {
     const otherPrisma = new PrismaService();
     await otherPrisma.$connect();
     try {
-      const writers = [repository, new PrismaCatalogRepository(otherPrisma)];
+      const writers = [repository, catalogWriter(otherPrisma)];
       const saved = await Promise.all(
         products.map((snapshot, index) =>
           writers[index].saveProduct(

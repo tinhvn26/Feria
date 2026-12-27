@@ -100,10 +100,7 @@ export function persistedAttributes(
   );
 }
 /** Turns storage errors into catalog errors. PrismaService has already retried a write conflict. */
-export async function catalogWrite<T>(
-  operation: () => Promise<T>,
-  deleting = false,
-): Promise<T> {
+export async function catalogWrite<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
   } catch (error) {
@@ -112,15 +109,26 @@ export async function catalogWrite<T>(
     if (typeof error === 'object' && error !== null && 'code' in error) {
       if (error.code === 'P2002')
         throw new CatalogConflictError('Slug hoặc SKU đã được sử dụng');
-      if (deleting && error.code === 'P2003')
-        throw new CatalogConflictError('Danh mục hoặc thương hiệu vẫn đang được sử dụng');
       if (error.code === 'P2003' || error.code === 'P2025')
         throw new CatalogNotFoundError('Không tìm thấy dữ liệu');
     }
     throw error;
   }
 }
-// The database orders by code point or by its own collation, which puts Đ after Z.
+
+export function rejectReferenced(error: unknown): never {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'code' in error &&
+    error.code === 'P2003'
+  )
+    throw new CatalogConflictError(
+      'Danh mục hoặc thương hiệu vẫn đang được sử dụng',
+    );
+  throw error;
+}
+
 const vietnamese = new Intl.Collator('vi');
 export function byVietnameseName<T extends { name: string }>(rows: T[]): T[] {
   return rows.sort((left, right) => vietnamese.compare(left.name, right.name));

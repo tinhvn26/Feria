@@ -1,22 +1,8 @@
 import type { Brand } from '../../domain/entities/brand.js';
-import type { CatalogMutationContext } from './catalog-actor.js';
+import type { BrandStore, CatalogTransactions } from './catalog-store.js';
 
-export interface CatalogTaxonomyRepository {
+export interface CatalogTaxonomyRepository extends CatalogTransactions<BrandStore> {
   listBrands(): Promise<Brand[]>;
 
   findBrandById(id: string): Promise<Brand | null>;
-
-  createBrand(brand: Brand, context: CatalogMutationContext): Promise<Brand>;
-
-  saveBrand(
-    brand: Brand,
-    expectedVersion: number,
-    context: CatalogMutationContext,
-  ): Promise<Brand>;
-
-  deleteBrand(
-    id: string,
-    expectedVersion: number,
-    context: CatalogMutationContext,
-  ): Promise<void>;
 }

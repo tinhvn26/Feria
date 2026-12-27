@@ -6,7 +6,9 @@ import type { Category } from '../../domain/entities/category.js';
 import { Product } from '../../domain/entities/product.js';
 import type { ProductSnapshot } from '../../domain/entities/product.js';
 import { catalogId } from '../../domain/policies/catalog-input.policy.js';
+import { validateVariantsForCategory } from '../../domain/policies/category-attributes.policy.js';
 import {
+  CatalogConflictError,
   CatalogNotFoundError,
   CatalogVersionConflictError,
 } from '../../domain/errors/catalog.errors.js';
@@ -24,6 +26,8 @@ import {
   normalizeProductQuery,
 } from '../shared/catalog-query.policy.js';
 import type { CatalogPage } from '../shared/catalog-page.js';
+import { requireCatalogWrite } from '../shared/catalog-access.js';
+import { createProduct, saveProduct } from '../shared/product-writes.js';
 import type {
   AdminProductListQuery,
   CatalogAdminRepository,
@@ -33,6 +37,7 @@ import type {
   CatalogIdGenerator,
 } from '../ports/catalog-runtime.js';
 import type { CatalogMutationContext } from '../ports/catalog-actor.js';
+import type { CategoryStore } from '../ports/catalog-store.js';
 import type { MediaAssets } from '../../../media/contracts/media.api.js';
 import type { ProductImageInput } from '../../domain/entities/product.js';
 
@@ -53,7 +58,13 @@ export class CatalogAdminService {
       attributeDefinitions: input.attributeDefinitions,
       now: this.clock.now(),
     });
-    return this.catalog.createCategory(category, context);
+    return this.catalog.run(async (store) => {
+      await requireCatalogWrite(store.access, context, null);
+      await this.checkParent(store, category);
+      const created = await store.insertCategory(category);
+      await store.recordChange(context, 'CATEGORY', created.id, null, created);
+      return created;
+    });
   }
 
   listCategories(): Promise<Category[]> {
@@ -71,14 +82,34 @@ export class CatalogAdminService {
     input: UpdateCategoryInput,
     context: CatalogMutationContext,
   ): Promise<Category> {
-    const current = await this.categoryForMutation(id, input.version);
-    const category = updateCategory(current, {
-      name: input.name,
-      slug: input.slug,
-      parentId: input.parentId,
-      attributeDefinitions: input.attributeDefinitions,
+    assertProductVersion(input.version);
+    const categoryId = catalogId(id);
+    return this.catalog.run(async (store) => {
+      const current = await this.claimCategory(
+        store,
+        categoryId,
+        input.version,
+        context,
+      );
+      const category = updateCategory(current, {
+        name: input.name,
+        slug: input.slug,
+        parentId: input.parentId,
+        attributeDefinitions: input.attributeDefinitions,
+      });
+      await this.checkParent(store, category);
+      if (
+        JSON.stringify(category.attributeDefinitions) !==
+        JSON.stringify(current.attributeDefinitions ?? [])
+      )
+        validateVariantsForCategory(
+          category,
+          await store.listCategoryVariants(categoryId),
+        );
+      const saved = await store.updateCategory(category, input.version);
+      await store.recordChange(context, 'CATEGORY', categoryId, current, saved);
+      return saved;
     });
-    return this.catalog.saveCategory(category, input.version, context);
   }
 
   async deleteCategory(
@@ -86,8 +117,22 @@ export class CatalogAdminService {
     input: ProductVersionInput,
     context: CatalogMutationContext,
   ): Promise<void> {
-    const current = await this.categoryForMutation(id, input.version);
-    await this.catalog.deleteCategory(current.id, input.version, context);
+    assertProductVersion(input.version);
+    const categoryId = catalogId(id);
+    await this.catalog.run(async (store) => {
+      const current = await this.claimCategory(
+        store,
+        categoryId,
+        input.version,
+        context,
+      );
+      if (await store.isCategoryInUse(categoryId))
+        throw new CatalogConflictError(
+          'Danh mục vẫn còn sản phẩm hoặc danh mục con',
+        );
+      await store.deleteCategory(categoryId, input.version);
+      await store.recordChange(context, 'CATEGORY', categoryId, current, null);
+    });
   }
 
   async createProduct(
@@ -110,7 +155,9 @@ export class CatalogAdminService {
       now: this.clock.now(),
     });
     await this.requireCategory(product.toSnapshot().categoryId);
-    return this.catalog.createProduct(product.toSnapshot(), context);
+    return this.catalog.run((store) =>
+      createProduct(store, product.toSnapshot(), context),
+    );
   }
 
   async getProduct(id: string): Promise<ProductSnapshot> {
@@ -276,18 +323,38 @@ export class CatalogAdminService {
     );
   }
 
-  private async categoryForMutation(
+  private async claimCategory(
+    store: CategoryStore,
     id: string,
     expectedVersion: number,
+    context: CatalogMutationContext,
   ): Promise<Category> {
-    assertProductVersion(expectedVersion);
-    const category = await this.getCategory(id);
-    if (category.version !== expectedVersion) {
+    const category = await store.lockCategory(id);
+    if (!category) throw new CatalogNotFoundError('Không tìm thấy danh mục');
+    await requireCatalogWrite(store.access, context, null);
+    if (category.version !== expectedVersion)
       throw new CatalogVersionConflictError(
         'Danh mục đã thay đổi; hãy tải lại rồi thử lại',
       );
-    }
     return category;
+  }
+
+  /** Every ancestor must exist, and none may be the category itself. */
+  private async checkParent(
+    store: CategoryStore,
+    category: Category,
+  ): Promise<void> {
+    const seen = new Set([category.id]);
+    let parentId = category.parentId ?? null;
+    while (parentId !== null) {
+      if (seen.has(parentId))
+        throw new CatalogConflictError('Cây danh mục không được có vòng lặp');
+      seen.add(parentId);
+      const parent = await store.findCategory(parentId);
+      if (!parent)
+        throw new CatalogNotFoundError('Không tìm thấy danh mục cha');
+      parentId = parent.parentId ?? null;
+    }
   }
 
   private async requireCategory(id: string): Promise<void> {
@@ -311,10 +378,8 @@ export class CatalogAdminService {
     }
     const product = Product.restore(current);
     await change(product);
-    return this.catalog.saveProduct(
-      product.toSnapshot(),
-      expectedVersion,
-      context,
+    return this.catalog.run((store) =>
+      saveProduct(store, product.toSnapshot(), expectedVersion, context),
     );
   }
 

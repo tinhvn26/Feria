@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { fakeCatalogStore } from '../../../../../test/support/fake-catalog-store.js';
 import { Product } from '../../domain/entities/product.js';
 import {
   CatalogConflictError,
@@ -31,6 +32,10 @@ function setup() {
     slug: 'ao-thun',
     now,
   });
+  const store = fakeCatalogStore({
+    categories: [category],
+    product: product.toSnapshot(),
+  });
   const repository = {
     listCategories: vi
       .fn<CatalogAdminRepository['listCategories']>()
@@ -38,38 +43,19 @@ function setup() {
     findCategoryById: vi
       .fn<CatalogAdminRepository['findCategoryById']>()
       .mockResolvedValue(category),
-    createCategory: vi
-      .fn<CatalogAdminRepository['createCategory']>()
-      .mockImplementation(async (value) => value),
-    saveCategory: vi
-      .fn<CatalogAdminRepository['saveCategory']>()
-      .mockImplementation(async (value, version) => ({
-        ...value,
-        version: version + 1,
-      })),
-    deleteCategory: vi
-      .fn<CatalogAdminRepository['deleteCategory']>()
-      .mockResolvedValue(undefined),
     findProductById: vi
       .fn<CatalogAdminRepository['findProductById']>()
       .mockResolvedValue(product.toSnapshot()),
     listAdminProducts: vi
       .fn<CatalogAdminRepository['listAdminProducts']>()
       .mockResolvedValue({ items: [product.toSnapshot()], total: 1 }),
-    createProduct: vi
-      .fn<CatalogAdminRepository['createProduct']>()
-      .mockImplementation(async (value) => value),
-    saveProduct: vi
-      .fn<CatalogAdminRepository['saveProduct']>()
-      .mockImplementation(async (value, version) => ({
-        ...value,
-        version: version + 1,
-      })),
+    run: store.run,
   } satisfies CatalogAdminRepository;
   const ids = { next: vi.fn(() => 'generated-id') };
   const clock = { now: () => new Date(now) };
   return {
     repository,
+    store,
     product,
     ids,
     service: new CatalogAdminService(repository, ids, clock),
@@ -93,7 +79,7 @@ describe('CatalogAdminService', () => {
   });
 
   it('does not create a product that references a missing category', async () => {
-    const { service, repository } = setup();
+    const { service, repository, store } = setup();
     repository.findCategoryById.mockResolvedValue(null);
     await expect(
       service.createProduct(
@@ -101,11 +87,11 @@ describe('CatalogAdminService', () => {
         CONTEXT,
       ),
     ).rejects.toBeInstanceOf(CatalogNotFoundError);
-    expect(repository.createProduct).not.toHaveBeenCalled();
+    expect(store.insertProduct).not.toHaveBeenCalled();
   });
 
   it('creates products only as drafts without trusting extra runtime fields', async () => {
-    const { service, repository } = setup();
+    const { service, store } = setup();
     const input = {
       categoryId: 'category',
       name: 'Áo',
@@ -118,11 +104,11 @@ describe('CatalogAdminService', () => {
       version: 0,
       variants: [],
     });
-    expect(repository.createProduct).toHaveBeenCalledOnce();
+    expect(store.insertProduct).toHaveBeenCalledOnce();
   });
 
   it('uses the normalized category identifier for existence checks and storage', async () => {
-    const { service, repository } = setup();
+    const { service, repository, store } = setup();
     await expect(
       service.createProduct(
         {
@@ -136,10 +122,11 @@ describe('CatalogAdminService', () => {
     expect(repository.findCategoryById).toHaveBeenCalledExactlyOnceWith(
       'category',
     );
+    expect(store.lockCategory).toHaveBeenCalledExactlyOnceWith('category');
   });
 
   it('validates category changes before making persistence calls for non-HTTP callers', async () => {
-    const { service, repository } = setup();
+    const { service, repository, store } = setup();
     await expect(
       service.updateProduct(
         'product',
@@ -151,7 +138,7 @@ describe('CatalogAdminService', () => {
       ),
     ).rejects.toBeInstanceOf(CatalogValidationError);
     expect(repository.findCategoryById).not.toHaveBeenCalled();
-    expect(repository.saveProduct).not.toHaveBeenCalled();
+    expect(store.updateProduct).not.toHaveBeenCalled();
   });
 
   it('rejects an empty product identifier before querying persistence', async () => {
@@ -163,7 +150,7 @@ describe('CatalogAdminService', () => {
   });
 
   it('adds a stable variant and passes the original aggregate version to atomic save', async () => {
-    const { service, repository } = setup();
+    const { service, store } = setup();
     const result = await service.addVariant(
       'product',
       {
@@ -186,15 +173,14 @@ describe('CatalogAdminService', () => {
         attributes: {},
       },
     ]);
-    expect(repository.saveProduct).toHaveBeenCalledWith(
+    expect(store.updateProduct).toHaveBeenCalledWith(
       expect.objectContaining({ version: 0 }),
       0,
-      CONTEXT,
     );
   });
 
   it('updates category details with optimistic concurrency and normalized values', async () => {
-    const { service, repository } = setup();
+    const { service, store } = setup();
     await expect(
       service.updateCategory(
         'category',
@@ -211,45 +197,117 @@ describe('CatalogAdminService', () => {
       slug: 'ao-moi',
       version: 1,
     });
-    expect(repository.saveCategory).toHaveBeenCalledWith(
+    expect(store.updateCategory).toHaveBeenCalledWith(
       expect.objectContaining({ version: 0 }),
       0,
-      CONTEXT,
     );
   });
 
   it('does not save a stale category or an empty category update', async () => {
-    const { service, repository } = setup();
+    const { service, store } = setup();
     await expect(
       service.updateCategory('category', { version: 1, name: 'New' }, CONTEXT),
     ).rejects.toBeInstanceOf(CatalogVersionConflictError);
     await expect(
       service.updateCategory('category', { version: 0 }, CONTEXT),
     ).rejects.toBeInstanceOf(CatalogValidationError);
-    expect(repository.saveCategory).not.toHaveBeenCalled();
+    expect(store.updateCategory).not.toHaveBeenCalled();
   });
 
-  it('deletes categories through the atomic versioned repository contract', async () => {
-    const { service, repository } = setup();
+  it('deletes an unused category and records what was removed', async () => {
+    const { service, store } = setup();
     await service.deleteCategory(' category ', { version: 0 }, CONTEXT);
-    expect(repository.deleteCategory).toHaveBeenCalledExactlyOnceWith(
-      'category',
-      0,
+    expect(store.deleteCategory).toHaveBeenCalledExactlyOnceWith('category', 0);
+    expect(store.recordChange).toHaveBeenCalledExactlyOnceWith(
       CONTEXT,
+      'CATEGORY',
+      'category',
+      expect.objectContaining({ slug: 'ao' }),
+      null,
     );
   });
 
-  it('keeps a referenced category when persistence reports it is in use', async () => {
-    const { service, repository } = setup();
-    const conflict = new CatalogConflictError('Category contains products');
-    repository.deleteCategory.mockRejectedValue(conflict);
+  it('keeps a category that still has products or children', async () => {
+    const { service, store } = setup();
+    store.isCategoryInUse.mockResolvedValue(true);
     await expect(
       service.deleteCategory('category', { version: 0 }, CONTEXT),
-    ).rejects.toBe(conflict);
+    ).rejects.toBeInstanceOf(CatalogConflictError);
+    expect(store.deleteCategory).not.toHaveBeenCalled();
+  });
+
+  it('refuses a parent that is missing or sits below the category itself', async () => {
+    const { service, store } = setup();
+    const child = {
+      id: 'child',
+      name: 'Con',
+      slug: 'con',
+      version: 0,
+      createdAt: now,
+      parentId: 'category',
+    };
+    store.findCategory.mockImplementation(async (id) =>
+      id === 'child' ? child : null,
+    );
+    await expect(
+      service.updateCategory(
+        'category',
+        { version: 0, parentId: 'child' },
+        CONTEXT,
+      ),
+    ).rejects.toThrow('vòng lặp');
+    await expect(
+      service.createCategory(
+        { name: 'Mới', slug: 'moi', parentId: 'missing' },
+        CONTEXT,
+      ),
+    ).rejects.toBeInstanceOf(CatalogNotFoundError);
+    expect(store.updateCategory).not.toHaveBeenCalled();
+    expect(store.insertCategory).not.toHaveBeenCalled();
+  });
+
+  it('checks stored variants only when the attribute definitions change', async () => {
+    const { service, store } = setup();
+    store.listCategoryVariants.mockResolvedValue([
+      { attributes: { size: 'M' } },
+    ]);
+    await service.updateCategory(
+      'category',
+      { version: 0, name: 'Áo mới' },
+      CONTEXT,
+    );
+    expect(store.listCategoryVariants).not.toHaveBeenCalled();
+    await expect(
+      service.updateCategory(
+        'category',
+        {
+          version: 0,
+          attributeDefinitions: [
+            { key: 'size', values: ['L'], required: true },
+          ],
+        },
+        CONTEXT,
+      ),
+    ).rejects.toBeInstanceOf(CatalogValidationError);
+    expect(store.updateCategory).toHaveBeenCalledOnce();
+  });
+
+  it('does not touch categories for an account that is no longer active', async () => {
+    const { service, store } = setup();
+    store.access.isActiveAccount.mockResolvedValue(false);
+    for (const change of [
+      service.createCategory({ name: 'Mới', slug: 'moi' }, CONTEXT),
+      service.updateCategory('category', { version: 0, name: 'X' }, CONTEXT),
+      service.deleteCategory('category', { version: 0 }, CONTEXT),
+    ])
+      await expect(change).rejects.toBeInstanceOf(CatalogNotFoundError);
+    expect(store.insertCategory).not.toHaveBeenCalled();
+    expect(store.updateCategory).not.toHaveBeenCalled();
+    expect(store.deleteCategory).not.toHaveBeenCalled();
   });
 
   it('passes ordered images through the aggregate and supports clearing them', async () => {
-    const { service, repository } = setup();
+    const { service, repository, store } = setup();
     const created = await service.createProduct(
       {
         categoryId: 'category',
@@ -263,13 +321,14 @@ describe('CatalogAdminService', () => {
       { url: 'https://example.com/cover.jpg', alt: 'Ảnh bìa' },
     ]);
     repository.findProductById.mockResolvedValue(created);
+    store.lockProduct.mockResolvedValue(created);
     await expect(
       service.updateProduct(created.id, { version: 0, images: [] }, CONTEXT),
     ).resolves.toMatchObject({ images: [], version: 1 });
   });
 
   it('persists structured attributes on variants without replacing their identity', async () => {
-    const { service, repository } = setup();
+    const { service, repository, store } = setup();
     const added = await service.addVariant(
       'product',
       {
@@ -283,6 +342,7 @@ describe('CatalogAdminService', () => {
     );
     expect(added.variants[0].attributes).toEqual({ size: 'M' });
     repository.findProductById.mockResolvedValue(added);
+    store.lockProduct.mockResolvedValue(added);
     const changed = await service.updateVariant(
       'product',
       added.variants[0].id,
@@ -300,7 +360,7 @@ describe('CatalogAdminService', () => {
   it.each(['unpublish', 'restore'] as const)(
     'returns %s products to draft through a versioned save',
     async (operation) => {
-      const { service, repository, product } = setup();
+      const { service, repository, store, product } = setup();
       product.addVariant(
         { id: 'variant', sku: 'AO-M', name: 'M', priceAmount: 150000 },
         now,
@@ -308,6 +368,7 @@ describe('CatalogAdminService', () => {
       product.publish(now);
       if (operation === 'restore') product.archive(now);
       repository.findProductById.mockResolvedValue(product.toSnapshot());
+      store.lockProduct.mockResolvedValue(product.toSnapshot());
       const result =
         operation === 'unpublish'
           ? await service.unpublishProduct('product', { version: 0 }, CONTEXT)
@@ -318,16 +379,15 @@ describe('CatalogAdminService', () => {
         version: 1,
       });
       expect(result.variants[0]).toMatchObject({ id: 'variant', sku: 'AO-M' });
-      expect(repository.saveProduct).toHaveBeenCalledWith(
+      expect(store.updateProduct).toHaveBeenCalledWith(
         expect.objectContaining({ version: 0 }),
         0,
-        CONTEXT,
       );
     },
   );
 
   it('rejects a stale client version before changing or saving the aggregate', async () => {
-    const { service, repository } = setup();
+    const { service, store } = setup();
     await expect(
       service.updateProduct(
         'product',
@@ -335,13 +395,13 @@ describe('CatalogAdminService', () => {
         CONTEXT,
       ),
     ).rejects.toBeInstanceOf(CatalogVersionConflictError);
-    expect(repository.saveProduct).not.toHaveBeenCalled();
+    expect(store.updateProduct).not.toHaveBeenCalled();
   });
 
   it('propagates a storage conflict when another writer wins after the read', async () => {
-    const { service, repository } = setup();
+    const { service, store } = setup();
     const conflict = new CatalogVersionConflictError();
-    repository.saveProduct.mockRejectedValue(conflict);
+    store.updateProduct.mockRejectedValue(conflict);
     await expect(
       service.updateProduct(
         'product',
@@ -349,19 +409,19 @@ describe('CatalogAdminService', () => {
         CONTEXT,
       ),
     ).rejects.toBe(conflict);
-    expect(repository.saveProduct).toHaveBeenCalledOnce();
+    expect(store.updateProduct).toHaveBeenCalledOnce();
   });
 
   it('does not save a published product without a sellable variant', async () => {
-    const { service, repository } = setup();
+    const { service, store } = setup();
     await expect(
       service.publishProduct('product', { version: 0 }, CONTEXT),
     ).rejects.toBeInstanceOf(CatalogStateError);
-    expect(repository.saveProduct).not.toHaveBeenCalled();
+    expect(store.updateProduct).not.toHaveBeenCalled();
   });
 
   it('does not disable the last active variant of a published product', async () => {
-    const { service, repository, product } = setup();
+    const { service, repository, store, product } = setup();
     product.addVariant(
       { id: 'variant', sku: 'AO-M', name: 'M', priceAmount: 100000 },
       now,
@@ -379,7 +439,7 @@ describe('CatalogAdminService', () => {
         CONTEXT,
       ),
     ).rejects.toBeInstanceOf(CatalogStateError);
-    expect(repository.saveProduct).not.toHaveBeenCalled();
+    expect(store.updateProduct).not.toHaveBeenCalled();
   });
 
   it.each([-1, 1.5, NaN, 2147483647])(
@@ -394,7 +454,7 @@ describe('CatalogAdminService', () => {
   );
 
   it('does not update the category when the replacement category is missing', async () => {
-    const { service, repository } = setup();
+    const { service, repository, store } = setup();
     repository.findCategoryById.mockResolvedValue(null);
     await expect(
       service.updateProduct(
@@ -403,7 +463,7 @@ describe('CatalogAdminService', () => {
         CONTEXT,
       ),
     ).rejects.toBeInstanceOf(CatalogNotFoundError);
-    expect(repository.saveProduct).not.toHaveBeenCalled();
+    expect(store.updateProduct).not.toHaveBeenCalled();
   });
 
   it.each([

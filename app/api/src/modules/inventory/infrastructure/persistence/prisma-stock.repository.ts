@@ -69,7 +69,25 @@ export class PrismaStockRepository implements StockRepository {
     );
   }
 
+  async saveAll(stocks: readonly Stock[]): Promise<void> {
+    if (stocks.length === 0) return;
+    const rows = stocks.map(
+      (s) =>
+        Prisma.sql`(${s.id}, ${s.version}::int, ${s.onHand}::int, ${s.reserved}::int, ${s.updatedAt.toISOString()}::timestamp)`,
+    );
+    const updated = await this.db.$executeRaw`
+      UPDATE "InventoryStock" AS s
+      SET "onHand" = v."onHand", "reserved" = v."reserved", "updatedAt" = v."updatedAt", "version" = s."version" + 1
+      FROM (VALUES ${Prisma.join(rows)}) AS v ("id", "version", "onHand", "reserved", "updatedAt")
+      WHERE s."id" = v."id" AND s."version" = v."version"
+    `;
+    if (updated !== stocks.length) throw new InventoryVersionConflictError();
+  }
+
   async findCandidates(variantIds: readonly string[]): Promise<StockCandidate[]> {
+    await this.db.$executeRaw`
+      SELECT 1 FROM "InventoryStock" WHERE "variantId" IN (${Prisma.join([...variantIds])}) ORDER BY "id" FOR UPDATE
+    `;
     const rows = await this.db.inventoryStock.findMany({
       where: { variantId: { in: [...variantIds] } },
       include: { warehouse: { select: { priority: true, isActive: true } } },
@@ -142,7 +160,7 @@ export class PrismaStockRepository implements StockRepository {
       SELECT s."variantId" AS "variantId", SUM(s."onHand" - s."reserved") AS "available"
       FROM "InventoryStock" s
       JOIN "InventoryWarehouse" w ON w."id" = s."warehouseId"
-      WHERE w."isActive" = 1 AND s."variantId" IN (${Prisma.join([...variantIds])})
+      WHERE w."isActive" = true AND s."variantId" IN (${Prisma.join([...variantIds])})
       GROUP BY s."variantId"
     `);
     return rows.map((row) => ({

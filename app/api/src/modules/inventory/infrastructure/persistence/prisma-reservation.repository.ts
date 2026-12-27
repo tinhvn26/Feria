@@ -72,17 +72,16 @@ export class PrismaReservationRepository implements ReservationRepository {
       },
     });
     if (updated.count !== 1) throw new InventoryVersionConflictError();
-    for (const line of reservation.lines) {
-      if (line.shippedAt === null) continue;
+    const shipped = reservation.lines.filter((line) => line.shippedAt !== null);
+    if (shipped.length > 0)
       await this.db.inventoryReservationLine.updateMany({
         where: {
           reservationId: reservation.id,
-          stockId: line.stockId,
+          stockId: { in: shipped.map((line) => line.stockId) },
           shippedAt: null,
         },
-        data: { shippedAt: line.shippedAt },
+        data: { shippedAt: reservation.updatedAt },
       });
-    }
     return this.toReservation(
       await this.db.inventoryReservation.findUniqueOrThrow({
         where: { id: reservation.id },

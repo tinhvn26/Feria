@@ -22,6 +22,7 @@ export interface StockRepository {
   findByIds(ids: readonly string[]): Promise<Stock[]>;
   insert(stock: Stock): Promise<void>;
   save(stock: Stock, expectedVersion: number): Promise<Stock>;
+  saveAll(stocks: readonly Stock[]): Promise<void>;
   findCandidates(variantIds: readonly string[]): Promise<StockCandidate[]>;
   list(filter: StockScopeFilter): Promise<{ items: Stock[]; total: number }>;
   appendMovements(movements: readonly StockMovement[]): Promise<void>;

@@ -6,30 +6,17 @@ import type {
   ReserveStockRequest,
 } from '../../contracts/inventory.types.js';
 import {
-  confirmReservation,
   createReservation,
   expireReservation,
   isReservationExpired,
-  releaseReservation,
-  shipReservationWarehouse,
 } from '../../domain/entities/reservation.js';
-import type {
-  Reservation,
-  ReservationLine,
-} from '../../domain/entities/reservation.js';
-import {
-  releaseStock,
-  reserveStock,
-  shipStock,
-} from '../../domain/entities/stock.js';
+import type { Reservation } from '../../domain/entities/reservation.js';
+import { reserveStock } from '../../domain/entities/stock.js';
 import { stockMovement } from '../../domain/entities/stock-movement.js';
-import type { StockMovementType } from '../../domain/entities/stock-movement.js';
 import {
   IdempotencyConflictError,
-  InventoryNotFoundError,
   InventoryConflictError,
   InventoryValidationError,
-  ReservationStateError,
 } from '../../domain/errors/inventory.errors.js';
 import {
   inventoryId,
@@ -45,6 +32,14 @@ import type {
   InventoryUnitOfWork,
 } from '../ports/inventory-unit-of-work.js';
 import { retryOnConflict } from '../shared/inventory-retry.js';
+import {
+  confirmReservationIn,
+  getReservationIn,
+  giveBackStock,
+  releaseReservationIn,
+  shipReservationIn,
+  toReservationResult,
+} from './reservation-transitions.js';
 
 const MAX_LINES = 100;
 const MAX_LINE_QUANTITY = 999;
@@ -74,7 +69,7 @@ export class InventoryReservationService implements InventoryReservations {
     await this.pricing.quote({ lines: input.lines });
 
     return retryOnConflict(() =>
-      this.unitOfWork.run(async (tx) => {
+      this.unitOfWork.runInTurn(async (tx) => {
         const duplicate = await tx.reservations.findByIdempotencyKey(
           input.idempotencyKey,
         );
@@ -88,24 +83,11 @@ export class InventoryReservationService implements InventoryReservations {
         const stocks = new Map(
           candidates.map((candidate) => [candidate.stockId, candidate.stock]),
         );
-        const movements = [];
-        for (const allocation of allocations) {
-          const current = stocks.get(allocation.stockId)!;
-          await tx.stocks.save(
-            reserveStock(current, allocation.quantity, now),
-            current.version,
-          );
-          movements.push(
-            stockMovement({
-              stockId: allocation.stockId,
-              type: 'RESERVE',
-              onHandDelta: 0,
-              reservedDelta: allocation.quantity,
-              reason: `Reserved for ${input.reference}`,
-              createdAt: now,
-            }),
-          );
-        }
+        await tx.stocks.saveAll(
+          allocations.map(({ stockId, quantity }) =>
+            reserveStock(stocks.get(stockId)!, quantity, now),
+          ),
+        );
         const reservation = createReservation({
           id: this.ids.next(),
           idempotencyKey: input.idempotencyKey,
@@ -120,100 +102,45 @@ export class InventoryReservationService implements InventoryReservations {
         });
         await tx.reservations.insert(reservation);
         await tx.stocks.appendMovements(
-          movements.map((movement) => ({
-            ...movement,
-            reservationId: reservation.id,
-          })),
+          allocations.map(({ stockId, quantity }) =>
+            stockMovement({
+              stockId,
+              type: 'RESERVE',
+              onHandDelta: 0,
+              reservedDelta: quantity,
+              reason: `Reserved for ${input.reference}`,
+              reservationId: reservation.id,
+              createdAt: now,
+            }),
+          ),
         );
-        return this.toResult(reservation);
+        return toReservationResult(reservation);
       }),
     );
   }
 
-  async get(reservationId: string): Promise<ReservationResult> {
-    const id = inventoryId(reservationId, 'mã lượt giữ hàng');
-    return this.unitOfWork.read(async (tx) =>
-      this.toResult(await this.load(tx, id)),
-    );
+  get(reservationId: string): Promise<ReservationResult> {
+    return this.unitOfWork.read((tx) => getReservationIn(tx, reservationId));
   }
 
   confirm(reservationId: string): Promise<ReservationResult> {
-    const id = inventoryId(reservationId, 'mã lượt giữ hàng');
-    return retryOnConflict(() =>
-      this.unitOfWork.run(async (tx) => {
-        const current = await this.load(tx, id);
-        const next = confirmReservation(current, this.clock.now());
-        if (next === current) return this.toResult(current);
-        return this.toResult(await tx.reservations.save(next, current.version));
-      }),
+    return this.change((tx, now) =>
+      confirmReservationIn(tx, reservationId, now),
     );
   }
 
-  release(reservationId: string, options: { refuseIfShipped?: boolean } = {}): Promise<ReservationResult> {
-    const id = inventoryId(reservationId, 'mã lượt giữ hàng');
-    return retryOnConflict(() =>
-      this.unitOfWork.run(async (tx) => {
-        const current = await this.load(tx, id);
-        if (
-          options.refuseIfShipped &&
-          current.lines.some((line) => line.shippedAt !== null)
-        )
-          throw new ReservationStateError('Một phần hàng giữ đã được giao');
-        const now = this.clock.now();
-        const { reservation, released } = releaseReservation(current, now);
-        if (reservation === current) return this.toResult(current);
-        await this.giveBack(
-          tx,
-          released,
-          'RELEASE',
-          current.id,
-          'Lượt giữ hàng đã được huỷ',
-          now,
-        );
-        return this.toResult(
-          await tx.reservations.save(reservation, current.version),
-        );
-      }),
+  release(
+    reservationId: string,
+    options: { refuseIfShipped?: boolean } = {},
+  ): Promise<ReservationResult> {
+    return this.change((tx, now) =>
+      releaseReservationIn(tx, reservationId, options, now),
     );
   }
 
   ship(reservationId: string, warehouseId: string): Promise<ReservationResult> {
-    const id = inventoryId(reservationId, 'mã lượt giữ hàng');
-    const warehouse = inventoryId(warehouseId, 'mã kho');
-    return retryOnConflict(() =>
-      this.unitOfWork.run(async (tx) => {
-        const current = await this.load(tx, id);
-        const now = this.clock.now();
-        const { reservation, shipped } = shipReservationWarehouse(
-          current,
-          warehouse,
-          now,
-        );
-        const stocks = await this.loadStocks(tx, shipped);
-        const movements = [];
-        for (const line of shipped) {
-          const stock = stocks.get(line.stockId)!;
-          await tx.stocks.save(
-            shipStock(stock, line.quantity, now),
-            stock.version,
-          );
-          movements.push(
-            stockMovement({
-              stockId: line.stockId,
-              type: 'SHIP',
-              onHandDelta: -line.quantity,
-              reservedDelta: -line.quantity,
-              reason: `Shipped for ${current.reference}`,
-              reservationId: current.id,
-              createdAt: now,
-            }),
-          );
-        }
-        await tx.stocks.appendMovements(movements);
-        return this.toResult(
-          await tx.reservations.save(reservation, current.version),
-        );
-      }),
+    return this.change((tx, now) =>
+      shipReservationIn(tx, reservationId, warehouseId, now),
     );
   }
 
@@ -233,7 +160,7 @@ export class InventoryReservationService implements InventoryReservations {
         
             if (!current || !isReservationExpired(current, now)) return false;
             const { reservation, released } = expireReservation(current, now);
-            await this.giveBack(
+            await giveBackStock(
               tx,
               released,
               'EXPIRE',
@@ -287,66 +214,14 @@ export class InventoryReservationService implements InventoryReservations {
   private replay(existing: Reservation, requestHash: string): ReservationResult {
     if (existing.requestHash !== requestHash)
       throw new IdempotencyConflictError();
-    return this.toResult(existing);
+    return toReservationResult(existing);
   }
 
-  private async load(tx: InventoryRepositories, id: string): Promise<Reservation> {
-    const reservation = await tx.reservations.findById(id);
-    if (!reservation) throw new InventoryNotFoundError('Không tìm thấy lượt giữ hàng');
-    return reservation;
-  }
-
-  private async loadStocks(
-    tx: InventoryRepositories,
-    lines: readonly ReservationLine[],
-  ) {
-    const stocks = await tx.stocks.findByIds(lines.map((line) => line.stockId));
-    return new Map(stocks.map((stock) => [stock.id, stock]));
-  }
-
-  private async giveBack(
-    tx: InventoryRepositories,
-    lines: readonly ReservationLine[],
-    type: Extract<StockMovementType, 'RELEASE' | 'EXPIRE'>,
-    reservationId: string,
-    reason: string,
-    now: Date,
-  ): Promise<void> {
-    const stocks = await this.loadStocks(tx, lines);
-    const movements = [];
-    for (const line of lines) {
-      const stock = stocks.get(line.stockId)!;
-      await tx.stocks.save(
-        releaseStock(stock, line.quantity, now),
-        stock.version,
-      );
-      movements.push(
-        stockMovement({
-          stockId: line.stockId,
-          type,
-          onHandDelta: 0,
-          reservedDelta: -line.quantity,
-          reason,
-          reservationId,
-          createdAt: now,
-        }),
-      );
-    }
-    await tx.stocks.appendMovements(movements);
-  }
-
-  private toResult(reservation: Reservation): ReservationResult {
-    return {
-      reservationId: reservation.id,
-      reference: reservation.reference,
-      status: reservation.status,
-      expiresAt: reservation.expiresAt,
-      allocations: reservation.lines.map((line) => ({
-        variantId: line.variantId,
-        warehouseId: line.warehouseId,
-        quantity: line.quantity,
-        shipped: line.shippedAt !== null,
-      })),
-    };
+  private change(
+    work: (tx: InventoryRepositories, now: Date) => Promise<ReservationResult>,
+  ): Promise<ReservationResult> {
+    return retryOnConflict(() =>
+      this.unitOfWork.run((tx) => work(tx, this.clock.now())),
+    );
   }
 }

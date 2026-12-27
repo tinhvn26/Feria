@@ -56,7 +56,7 @@ describe('Catalog marketplace integration', () => {
 
   beforeAll(async () => {
     mediaDirectory = await mkdtemp(
-      join(tmpdir(), 'marketplate-catalog-media-e2e-'),
+      join(tmpdir(), 'marketplace-catalog-media-e2e-'),
     );
     vi.stubEnv('MEDIA_STORAGE_PATH', mediaDirectory);
     context = await createIdentityTestApp([CatalogModule]);
@@ -97,7 +97,7 @@ describe('Catalog marketplace integration', () => {
     if (
       mediaDirectory &&
       resolve(mediaDirectory).startsWith(resolve(tmpdir()) + sep) &&
-      mediaDirectory.includes('marketplate-catalog-media-e2e-')
+      mediaDirectory.includes('marketplace-catalog-media-e2e-')
     )
       await rm(mediaDirectory, { recursive: true, force: true });
   });

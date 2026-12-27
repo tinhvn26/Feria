@@ -22,6 +22,7 @@ import type { ShopAccess } from '../shops/contracts/shops.api.js';
 import { MediaModule } from '../media/media.module.js';
 import { MEDIA_ASSETS } from '../media/contracts/media.api.js';
 import type { MediaAssets } from '../media/contracts/media.api.js';
+import { CatalogRevisionService } from './application/seller/catalog-revision.service.js';
 import { CatalogSellerService } from './application/seller/catalog-seller.service.js';
 import { CatalogReviewService } from './application/review/catalog-review.service.js';
 import { CatalogQuoteService } from './application/quote/catalog-quote.service.js';
@@ -31,6 +32,7 @@ import { CATALOG_WORKFLOW } from './application/ports/catalog-workflow.repositor
 import type { CatalogWorkflowRepository } from './application/ports/catalog-workflow.repository.js';
 import { CATALOG_PURCHASING_READER } from './application/ports/catalog-purchasing.reader.js';
 import type { CatalogPurchasingReader } from './application/ports/catalog-purchasing.reader.js';
+import { CATALOG_LISTINGS } from './contracts/catalog-listings.api.js';
 import { CATALOG_PRICING } from './contracts/catalog-pricing.api.js';
 import { CATALOG_VARIANTS } from './contracts/catalog-variants.api.js';
 import { PrismaCatalogWorkflowRepository } from './infrastructure/persistence/prisma-catalog-workflow.repository.js';
@@ -62,6 +64,7 @@ import { CatalogSellerGuard } from './presentation/http/guards/catalog-seller.gu
       useClass: PrismaCatalogPurchasingReader,
     },
     { provide: CATALOG_VARIANTS, useExisting: CATALOG_PURCHASING_READER },
+    { provide: CATALOG_LISTINGS, useExisting: CATALOG_PURCHASING_READER },
     {
       provide: CatalogAdminService,
       inject: [CATALOG_REPOSITORY, MEDIA_ASSETS],
@@ -80,17 +83,35 @@ import { CatalogSellerGuard } from './presentation/http/guards/catalog-seller.gu
         new CatalogQueryService(catalog),
     },
     {
+      provide: CatalogRevisionService,
+      inject: [CATALOG_WORKFLOW],
+      useFactory: (workflow: CatalogWorkflowRepository) =>
+        new CatalogRevisionService(
+          workflow,
+          { next: randomUUID },
+          { now: () => new Date() },
+        ),
+    },
+    {
       provide: CatalogSellerService,
-      inject: [CATALOG_REPOSITORY, CATALOG_WORKFLOW, SHOP_ACCESS, MEDIA_ASSETS],
+      inject: [
+        CATALOG_REPOSITORY,
+        CATALOG_WORKFLOW,
+        CatalogRevisionService,
+        SHOP_ACCESS,
+        MEDIA_ASSETS,
+      ],
       useFactory: (
         catalog: CatalogAdminRepository,
         workflow: CatalogWorkflowRepository,
+        revisions: CatalogRevisionService,
         shops: ShopAccess,
         media: MediaAssets,
       ) =>
         new CatalogSellerService(
           catalog,
           workflow,
+          revisions,
           shops,
           media,
           { next: randomUUID },
@@ -101,7 +122,7 @@ import { CatalogSellerGuard } from './presentation/http/guards/catalog-seller.gu
       provide: CatalogReviewService,
       inject: [CATALOG_WORKFLOW],
       useFactory: (workflow: CatalogWorkflowRepository) =>
-        new CatalogReviewService(workflow),
+        new CatalogReviewService(workflow, { now: () => new Date() }),
     },
     {
       provide: CatalogQuoteService,
@@ -124,7 +145,12 @@ import { CatalogSellerGuard } from './presentation/http/guards/catalog-seller.gu
     CatalogSellerGuard,
     CatalogExceptionFilter,
   ],
-  exports: [CatalogQueryService, CATALOG_PRICING, CATALOG_VARIANTS],
+  exports: [
+    CatalogQueryService,
+    CATALOG_LISTINGS,
+    CATALOG_PRICING,
+    CATALOG_VARIANTS,
+  ],
 })
 export class CatalogModule implements NestModule {
   configure(consumer: MiddlewareConsumer): void {

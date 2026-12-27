@@ -1,8 +1,5 @@
 import 'reflect-metadata';
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import {
   afterAll,
   beforeAll,
@@ -12,8 +9,18 @@ import {
   it,
   vi,
 } from 'vitest';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../../../../test/support/database.js';
+import {
+  catalogWriter,
+  type CatalogWriter,
+} from '../../../../../test/support/catalog-writer.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import type { CatalogMutationContext } from '../../application/ports/catalog-actor.js';
+import { CatalogReviewService } from '../../application/review/catalog-review.service.js';
+import { CatalogRevisionService } from '../../application/seller/catalog-revision.service.js';
 import {
   Product,
   type ProductSnapshot,
@@ -23,14 +30,16 @@ import {
   CatalogNotFoundError,
   CatalogVersionConflictError,
 } from '../../domain/errors/catalog.errors.js';
-import { PrismaCatalogRepository } from './prisma-catalog.repository.js';
 import { PrismaCatalogWorkflowRepository } from './prisma-catalog-workflow.repository.js';
 
-describe('Catalog workflow SQLite transaction boundaries', () => {
-  let directory: string;
+describe('Catalog workflow transaction boundaries', () => {
+  let database: TestDatabase;
   let prisma: PrismaService;
-  let catalog: PrismaCatalogRepository;
+  let catalog: CatalogWriter;
   let workflow: PrismaCatalogWorkflowRepository;
+  let revisions: CatalogRevisionService;
+  let reviews: CatalogReviewService;
+  const clock = { now: () => new Date() };
   const now = new Date('2026-11-03T00:00:00.000Z');
   const seller: CatalogMutationContext = {
     actor: { userId: 'seller', role: 'CUSTOMER' },
@@ -43,32 +52,18 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
   };
 
   beforeAll(async () => {
-    directory = await mkdtemp(join(tmpdir(), 'marketplate-workflow-test-'));
-    const url = `file:${join(directory, 'test.db').replaceAll('\\', '/')}`;
-    vi.stubEnv('DATABASE_URL', url);
-    const connection = await new PrismaBetterSqlite3({ url }).connect();
-    try {
-      const migrations = new URL(
-        '../../../../../prisma/migrations/',
-        import.meta.url,
-      );
-      for (const entry of (await readdir(migrations, { withFileTypes: true }))
-        .filter((row) => row.isDirectory())
-        .sort((a, b) => a.name.localeCompare(b.name))) {
-        await connection.executeScript(
-          await readFile(
-            new URL(`${entry.name}/migration.sql`, migrations),
-            'utf8',
-          ),
-        );
-      }
-    } finally {
-      await connection.dispose();
-    }
+    database = await createTestDatabase();
+    vi.stubEnv('DATABASE_URL', database.url);
     prisma = new PrismaService();
     await prisma.$connect();
-    catalog = new PrismaCatalogRepository(prisma);
+    catalog = catalogWriter(prisma);
     workflow = new PrismaCatalogWorkflowRepository(prisma, catalog);
+    revisions = new CatalogRevisionService(
+      workflow,
+      { next: randomUUID },
+      clock,
+    );
+    reviews = new CatalogReviewService(workflow, clock);
   });
   beforeEach(async () => {
     await prisma.mediaUsage.deleteMany();
@@ -117,17 +112,7 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
   afterAll(async () => {
     await prisma?.$disconnect();
     vi.unstubAllEnvs();
-    if (directory) {
-      const target = resolve(directory);
-      if (
-        !target.startsWith(resolve(tmpdir()) + sep) ||
-        !target.includes('marketplate-workflow-test-')
-      )
-        throw new Error(
-          'Refusing to remove a directory outside the test workspace',
-        );
-      await rm(target, { recursive: true, force: true });
-    }
+    await database?.drop();
   });
 
   async function product(
@@ -162,13 +147,13 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
   ) {
     const aggregate = Product.restore(snapshot);
     edit(aggregate);
-    const state = await workflow.saveRevision(
+    const state = await revisions.save(
       aggregate.toSnapshot(),
       snapshot.version,
       undefined,
       seller,
     );
-    return workflow.submit(
+    return revisions.submit(
       snapshot.id,
       snapshot.version,
       state.revision!.version,
@@ -201,7 +186,13 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
       });
       const auditCount = await prisma.catalogAudit.count();
       await expect(
-        workflow.review(pending.id, pending.version, true, undefined, admin),
+        reviews.decide(
+          pending.id,
+          pending.version,
+          true,
+          undefined,
+          admin.actor,
+        ),
       ).rejects.toBeInstanceOf(CatalogConflictError);
       expect(
         await prisma.catalogReview.findUniqueOrThrow({
@@ -218,9 +209,9 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
     },
   );
 
-  it('allows exactly one approval across independent SQLite connections', async () => {
+  it('allows exactly one approval across independent connections', async () => {
     const original = await product('approval-race');
-    const state = await workflow.submit(
+    const state = await revisions.submit(
       original.id,
       original.version,
       undefined,
@@ -230,13 +221,22 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
     const second = new PrismaService();
     await second.$connect();
     try {
-      const other = new PrismaCatalogWorkflowRepository(
-        second,
-        new PrismaCatalogRepository(second),
+      const other = new CatalogReviewService(
+        new PrismaCatalogWorkflowRepository(
+          second,
+          catalogWriter(second),
+        ),
+        clock,
       );
       const results = await Promise.allSettled(
-        [workflow, other].map((writer) =>
-          writer.review(review.id, review.version, true, 'Approved', admin),
+        [reviews, other].map((writer) =>
+          writer.decide(
+            review.id,
+            review.version,
+            true,
+            'Approved',
+            admin.actor,
+          ),
         ),
       );
       expect(results.filter((row) => row.status === 'fulfilled')).toHaveLength(
@@ -276,28 +276,28 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
     const rejected = await proposed(live, (aggregate) =>
       aggregate.updateDetails({ name: 'First try' }, now),
     );
-    await workflow.review(
+    await reviews.decide(
       rejected.revision!.id,
       rejected.revision!.version,
       false,
       'Blurry photo',
-      admin,
+      admin.actor,
     );
     const retry = Product.restore(live);
     retry.updateDetails({ name: 'Second try' }, now);
-    await workflow.saveRevision(
+    await revisions.save(
       retry.toSnapshot(),
       live.version,
       undefined,
       seller,
     );
     const waiting = await product('waiting');
-    await workflow.submit(waiting.id, waiting.version, undefined, seller);
+    await revisions.submit(waiting.id, waiting.version, undefined, seller);
     const untouched = await product('untouched');
     const voided = await product('voided', true);
     const draft = Product.restore(voided);
     draft.updateDetails({ name: 'Unsent edit' }, now);
-    await workflow.saveRevision(
+    await revisions.save(
       draft.toSnapshot(),
       voided.version,
       undefined,
@@ -338,7 +338,7 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
     const original = await product('revision-race', true);
     const initial = Product.restore(original);
     initial.updateDetails({ name: 'Initial proposal' }, now);
-    const first = await workflow.saveRevision(
+    const first = await revisions.save(
       initial.toSnapshot(),
       original.version,
       undefined,
@@ -349,7 +349,7 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
       ['One', 'Two'].map((name) => {
         const edit = Product.restore(original);
         edit.updateDetails({ name }, now);
-        return workflow.saveRevision(
+        return revisions.save(
           edit.toSnapshot(),
           original.version,
           version,
@@ -400,7 +400,7 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
       where: { kind: 'CATALOG_REVIEW', resourceId: review.id },
     });
     expect(usage).toHaveLength(1);
-    const withdrawn = await workflow.withdraw(
+    const withdrawn = await revisions.withdraw(
       original.id,
       original.version,
       review.version,
@@ -441,7 +441,7 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
           data: { status: 'LOCKED' },
         });
       await expect(
-        workflow.submit(original.id, original.version, undefined, seller),
+        revisions.submit(original.id, original.version, undefined, seller),
       ).rejects.toBeInstanceOf(CatalogNotFoundError);
       expect(await prisma.catalogReview.count()).toBe(0);
       expect(await catalog.findProductById(original.id)).toEqual(original);
@@ -482,7 +482,7 @@ describe('Catalog workflow SQLite transaction boundaries', () => {
     );
     const audits = await prisma.catalogAudit.count();
     await expect(
-      workflow.review(review.id, review.version, true, undefined, admin),
+      reviews.decide(review.id, review.version, true, undefined, admin.actor),
     ).rejects.toThrow('không phải tuỳ chọn hợp lệ của danh mục');
     expect(
       await prisma.catalogReview.findUniqueOrThrow({

@@ -20,6 +20,7 @@ import type {
   SellerProductState,
 } from '../ports/catalog-workflow.repository.js';
 import type { CatalogSellerRepository } from '../ports/catalog-seller.repository.js';
+import type { CatalogRevisionService } from './catalog-revision.service.js';
 import type {
   CatalogClock,
   CatalogIdGenerator,
@@ -33,6 +34,7 @@ import type {
 import { validateVariantsForCategory } from '../../domain/policies/category-attributes.policy.js';
 import type { AdminProductListQuery } from '../ports/catalog.repository.js';
 import { normalizeProductQuery } from '../shared/catalog-query.policy.js';
+import { createProduct, saveProduct } from '../shared/product-writes.js';
 
 export interface SellerVersion {
   version: number;
@@ -43,6 +45,7 @@ export class CatalogSellerService {
   constructor(
     private readonly catalog: CatalogSellerRepository,
     private readonly workflow: CatalogWorkflowRepository,
+    private readonly revisions: CatalogRevisionService,
     private readonly shops: ShopAccess,
     private readonly media: MediaAssets,
     private readonly ids: CatalogIdGenerator,
@@ -105,10 +108,13 @@ export class CatalogSellerService {
     if (action === 'ARCHIVE') product.archive(this.clock.now());
     else if (action === 'UNPUBLISH') product.unpublish(this.clock.now());
     else product.restoreToDraft(this.clock.now());
-    const saved = await this.catalog.saveProduct(
-      product.toSnapshot(),
-      input.version,
-      this.context(shopId, actor, `SELLER_${action}_PRODUCT`),
+    const saved = await this.catalog.run((store) =>
+      saveProduct(
+        store,
+        product.toSnapshot(),
+        input.version,
+        this.context(shopId, actor, `SELLER_${action}_PRODUCT`),
+      ),
     );
     return { product: saved, revision: null };
   }
@@ -133,9 +139,12 @@ export class CatalogSellerService {
       now: this.clock.now(),
     }).toSnapshot();
     await this.validateCategory(product);
-    const saved = await this.catalog.createProduct(
-      product,
-      this.context(shopId, actor, 'SELLER_CREATE_PRODUCT'),
+    const saved = await this.catalog.run((store) =>
+      createProduct(
+        store,
+        product,
+        this.context(shopId, actor, 'SELLER_CREATE_PRODUCT'),
+      ),
     );
     return { product: saved, revision: null };
   }
@@ -221,7 +230,7 @@ export class CatalogSellerService {
     actor: CatalogActor,
   ) {
     await this.get(shopId, id, actor);
-    return this.workflow.submit(
+    return this.revisions.submit(
       id,
       input.version,
       input.revisionVersion,
@@ -238,7 +247,7 @@ export class CatalogSellerService {
     await this.get(shopId, id, actor);
     if (input.revisionVersion === undefined)
       throw new CatalogValidationError('revisionVersion là bắt buộc');
-    return this.workflow.withdraw(
+    return this.revisions.withdraw(
       id,
       input.version,
       input.revisionVersion,
@@ -266,16 +275,14 @@ export class CatalogSellerService {
     await this.validateCategory(candidate);
     const context = this.context(shopId, actor, 'SELLER_EDIT_PRODUCT');
     if (state.product.status === 'PUBLISHED' || state.revision)
-      return this.workflow.saveRevision(
+      return this.revisions.save(
         candidate,
         input.version,
         input.revisionVersion,
         context,
       );
-    const saved = await this.catalog.saveProduct(
-      candidate,
-      input.version,
-      context,
+    const saved = await this.catalog.run((store) =>
+      saveProduct(store, candidate, input.version, context),
     );
     return { product: saved, revision: null };
   }

@@ -14,6 +14,11 @@ export interface InventoryReservations {
   expireDue(limit?: number): Promise<number>;
 }
 
+export type TransactionReservations = Pick<
+  InventoryReservations,
+  'get' | 'confirm' | 'release' | 'ship'
+>;
+
 export type {
   ReservationAllocation,
   ReservationResult,

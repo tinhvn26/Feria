@@ -1,9 +1,6 @@
 import 'reflect-metadata';
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
+import pg from 'pg';
 import {
   afterAll,
   beforeAll,
@@ -13,11 +10,16 @@ import {
   it,
   vi,
 } from 'vitest';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../../../../test/support/database.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { InventoryAvailabilityService } from '../../application/availability/inventory-availability.service.js';
 import { InventoryReservationService } from '../../application/reservations/inventory-reservation.service.js';
 import { InventoryStockService } from '../../application/stock/inventory-stock.service.js';
 import { InventoryWarehouseService } from '../../application/warehouses/inventory-warehouse.service.js';
+import { reservationsInTransaction } from '../../contracts/inventory.persistence.js';
 import { createStock } from '../../domain/entities/stock.js';
 import { createWarehouse } from '../../domain/entities/warehouse.js';
 import {
@@ -25,13 +27,14 @@ import {
   InventoryConflictError,
   InventoryNotFoundError,
   InventoryVersionConflictError,
+  ReservationStateError,
 } from '../../domain/errors/inventory.errors.js';
 import { PrismaInventoryUnitOfWork } from './prisma-inventory-unit-of-work.js';
 
 describe('Prisma inventory adapters', () => {
   let prisma: PrismaService;
   let unitOfWork: PrismaInventoryUnitOfWork;
-  let directory: string;
+  let database: TestDatabase;
   let clockNow: Date;
   const seller = { userId: 'owner', role: 'EMPLOYER' as const };
   const start = new Date('2026-11-22T00:00:00.000Z');
@@ -71,27 +74,8 @@ describe('Prisma inventory adapters', () => {
     new InventoryWarehouseService(unitOfWork, shops, ids, clock);
 
   beforeAll(async () => {
-    directory = await mkdtemp(join(tmpdir(), 'marketplate-inventory-test-'));
-    const url = `file:${join(directory, 'test.db').replaceAll('\\', '/')}`;
-    vi.stubEnv('DATABASE_URL', url);
-    const connection = await new PrismaBetterSqlite3({ url }).connect();
-    try {
-      const migrations = new URL(
-        '../../../../../prisma/migrations/',
-        import.meta.url,
-      );
-      for (const entry of (await readdir(migrations, { withFileTypes: true }))
-        .filter((item) => item.isDirectory())
-        .sort((a, b) => a.name.localeCompare(b.name)))
-        await connection.executeScript(
-          await readFile(
-            new URL(`${entry.name}/migration.sql`, migrations),
-            'utf8',
-          ),
-        );
-    } finally {
-      await connection.dispose();
-    }
+    database = await createTestDatabase();
+    vi.stubEnv('DATABASE_URL', database.url);
     prisma = new PrismaService();
     await prisma.$connect();
     unitOfWork = new PrismaInventoryUnitOfWork(prisma);
@@ -169,17 +153,7 @@ describe('Prisma inventory adapters', () => {
   afterAll(async () => {
     await prisma?.$disconnect();
     vi.unstubAllEnvs();
-    if (directory) {
-      const target = resolve(directory);
-      if (
-        !target.startsWith(resolve(tmpdir()) + sep) ||
-        !target.includes('marketplate-inventory-test-')
-      )
-        throw new Error(
-          'Refusing to remove a directory outside the test workspace',
-        );
-      await rm(target, { recursive: true, force: true });
-    }
+    await database?.drop();
   });
 
   async function setup(
@@ -543,6 +517,62 @@ describe('Prisma inventory adapters', () => {
       ).toEqual(['RELEASED', 'EXPIRED']);
     });
 
+    it('commits or rolls back with the transaction it is given', async () => {
+      clockNow = new Date();
+      await setup([['A', 1, 5]]);
+      const { reservationId } = await reservations().reserve({
+        idempotencyKey: 'k1',
+        reference: 'o1',
+        lines: line(2),
+      });
+
+      await expect(
+        prisma.$transaction(async (tx) => {
+          await reservationsInTransaction(tx).release(reservationId);
+          throw new Error('caller failed');
+        }),
+      ).rejects.toThrow('caller failed');
+      expect((await reservations().get(reservationId)).status).toBe('ACTIVE');
+      expect((await stockRows())[0].reserved).toBe(2);
+      expect(
+        await prisma.inventoryMovement.count({ where: { type: 'RELEASE' } }),
+      ).toBe(0);
+
+      await prisma.$transaction((tx) =>
+        reservationsInTransaction(tx).confirm(reservationId),
+      );
+      expect((await reservations().get(reservationId)).status).toBe(
+        'ALLOCATED',
+      );
+    });
+
+    it('lets a write conflict reach the caller, whose transaction runs again', async () => {
+      clockNow = new Date();
+      await setup([['A', 1, 50]]);
+      for (let round = 0; round < 10; round++) {
+        const { reservationId } = await reservations().reserve({
+          idempotencyKey: `k${round}`,
+          reference: `o${round}`,
+          lines: line(2),
+        });
+        const results = await Promise.allSettled([
+          prisma.$transaction((tx) =>
+            reservationsInTransaction(tx).confirm(reservationId),
+          ),
+          prisma.$transaction((tx) =>
+            reservationsInTransaction(tx).release(reservationId),
+          ),
+        ]);
+        for (const result of results)
+          if (result.status === 'rejected')
+            expect(result.reason).toBeInstanceOf(ReservationStateError);
+        expect((await reservations().get(reservationId)).status).toBe(
+          'RELEASED',
+        );
+      }
+      expect((await stockRows())[0].reserved).toBe(0);
+    }, 30_000);
+
     it('never holds more than is on hand under concurrent requests', async () => {
       const [a, b] = await setup([
         ['A', 1, 3],
@@ -575,6 +605,106 @@ describe('Prisma inventory adapters', () => {
       expect(rows[a.id]).toMatchObject({ onHand: 3, reserved: 3 });
       expect(rows[b.id]).toMatchObject({ onHand: 2, reserved: 2 });
       expect(await prisma.inventoryReservation.count()).toBe(5);
+    });
+
+    it('makes buyers of one product wait their turn instead of refusing them', async () => {
+      await setup([['A', 1, 1000]]);
+      const service = reservations();
+      const query = vi.spyOn(pg.Client.prototype, 'query');
+      const outcomes = await Promise.allSettled(
+        Array.from({ length: 100 }, (_, i) =>
+          service.reserve({
+            idempotencyKey: `k${i}`,
+            reference: `o${i}`,
+            lines: line(1),
+          }),
+        ),
+      );
+      const begun = query.mock.calls.filter(([sql]) =>
+        JSON.stringify(sql).includes('BEGIN'),
+      ).length;
+      query.mockRestore();
+      expect(
+        outcomes.flatMap((o) => (o.status === 'rejected' ? [o.reason] : [])),
+      ).toEqual([]);
+      expect(begun, 'transactions run, where a retry counts again').toBe(100);
+      expect((await stockRows())[0]).toMatchObject({
+        onHand: 1000,
+        reserved: 100,
+      });
+    });
+
+    it('ships a big order in as many queries as a small one', async () => {
+      const warehouses = await setup([
+        ['A', 1, 0],
+        ['B', 2, 0],
+        ['C', 3, 0],
+      ]);
+      const variants = Array.from({ length: 21 }, (_, i) => `big-${i}`);
+      await prisma.catalogVariant.createMany({
+        data: variants.map((id) => ({
+          id,
+          productId: 'prod-1',
+          sku: id,
+          name: id,
+          priceAmount: 1000,
+        })),
+      });
+      await prisma.inventoryStock.createMany({
+        data: variants.flatMap((variantId) =>
+          warehouses.map((warehouse) => ({
+            ...createStock({
+              id: randomUUID(),
+              warehouseId: warehouse.id,
+              variantId,
+              now: start,
+            }),
+            onHand: 1,
+          })),
+        ),
+      });
+      const service = reservations();
+      const query = vi.spyOn(pg.Client.prototype, 'query');
+      // One of each variant in every warehouse, so each line is split over all three.
+      const queriesFor = async (key: string, variantIds: string[]) => {
+        query.mockClear();
+        const { reservationId } = await service.reserve({
+          idempotencyKey: key,
+          reference: key,
+          lines: variantIds.map((variantId) => ({ variantId, quantity: 3 })),
+        });
+        const reserving = query.mock.calls.length;
+        await service.confirm(reservationId);
+        query.mockClear();
+        await prisma.$transaction(async (tx) => {
+          for (const warehouse of warehouses)
+            await reservationsInTransaction(tx).ship(
+              reservationId,
+              warehouse.id,
+            );
+        });
+        return { reserving, shipping: query.mock.calls.length };
+      };
+      try {
+        const small = await queriesFor('small', variants.slice(0, 1));
+        expect(small.shipping).toBeGreaterThan(0);
+        expect(await queriesFor('big', variants.slice(1))).toEqual(small);
+      } finally {
+        query.mockRestore();
+      }
+      const lines = await prisma.inventoryReservationLine.findMany();
+      expect(lines).toHaveLength(63);
+      expect(lines.every((l) => l.shippedAt !== null)).toBe(true);
+      expect(
+        (await stockRows()).every((s) => s.onHand === 0 && s.reserved === 0),
+      ).toBe(true);
+      // Written by hand-made SQL: the time zone of the server must not shift it.
+      expect((await stockRows())[0].updatedAt.getTime()).toBeGreaterThan(
+        Date.now() - 60_000,
+      );
+      expect((await stockRows())[0].updatedAt.getTime()).toBeLessThanOrEqual(
+        Date.now(),
+      );
     });
 
     it('treats concurrent requests with the same key as one reservation', async () => {

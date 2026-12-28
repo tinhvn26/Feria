@@ -23,6 +23,7 @@ model User {
   profile         UserProfile?
   sessions        AuthSession[]
   accountActions  AccountAction[]
+  twoFactor       TwoFactor?
   shops           Shop[]
   orderCheckouts  OrderCheckout[]
   orders          Order[]
@@ -54,6 +55,16 @@ model AuthSession {
 
   @@index([userId, revokedAt, expiresAt])
   @@index([expiresAt])
+}
+
+/// Two-factor sign-in. `enabledAt` is null until the owner proves the app works with a first code.
+model TwoFactor {
+  userId             String    @id
+  sealedSecret       String
+  enabledAt          DateTime?
+  lastUsedStep       Int       @default(0)
+  recoveryCodeHashes String[]  @default([])
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 }
 
 model AccountAction {

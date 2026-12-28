@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   assertKeepsAdministrator,
-  canRemoveAdministratorAccess,
   isActiveAdministrator,
-  removesAdministratorAccess,
   type UserSecurityState,
 } from './user-security.policy.js';
 import { LastAdminError } from '../errors/users.errors.js';
@@ -26,32 +24,8 @@ describe('administrator security policy', () => {
     expect(isActiveAdministrator(actor)).toBe(false);
   });
 
-  it('requires another active administrator before removing administrator access', () => {
+  it('accepts an active administrator', () => {
     expect(isActiveAdministrator(administrator)).toBe(true);
-    expect(canRemoveAdministratorAccess(administrator, 0)).toBe(false);
-    expect(canRemoveAdministratorAccess(administrator, 1)).toBe(false);
-    expect(canRemoveAdministratorAccess(administrator, 2)).toBe(true);
-  });
-
-  it.each([
-    { ...administrator, role: 'CUSTOMER' },
-    { ...administrator, role: 'EMPLOYER' },
-    { ...administrator, status: 'LOCKED' },
-    { ...administrator, deletedAt: new Date() },
-  ])(
-    'does not protect accounts outside the active administrator set: %j',
-    (user) => {
-      expect(canRemoveAdministratorAccess(user, 0)).toBe(true);
-    },
-  );
-
-  it.each([
-    { deleted: true },
-    { status: 'LOCKED' },
-    { role: 'CUSTOMER' },
-    { role: 'EMPLOYER' },
-  ])('recognizes changes that remove administrator access: %j', (change) => {
-    expect(removesAdministratorAccess(change)).toBe(true);
   });
 
   it('accepts exactly the three current roles and rejects the legacy role', () => {
@@ -71,22 +45,25 @@ describe('administrator security policy', () => {
       expect(isUserRole(role)).toBe(false);
     }
   });
-
-  it.each([{ deleted: false }, { status: 'ACTIVE' }, { role: 'ADMIN' }])(
-    'does not treat preserving or granting access as removal: %j',
-    (change) => {
-      expect(removesAdministratorAccess(change)).toBe(false);
-    },
-  );
 });
 
 describe('assertKeepsAdministrator', () => {
   const customer: UserSecurityState = { ...administrator, role: 'CUSTOMER' };
 
-  it('rejects removing the last active administrator', () => {
-    expect(() =>
-      assertKeepsAdministrator(administrator, customer, 1),
-    ).toThrow(LastAdminError);
+  it.each([
+    { role: 'CUSTOMER' },
+    { role: 'EMPLOYER' },
+    { status: 'LOCKED' },
+    { deletedAt: new Date() },
+  ])('rejects removing the last active administrator: %j', (change) => {
+    for (const count of [0, 1])
+      expect(() =>
+        assertKeepsAdministrator(
+          administrator,
+          { ...administrator, ...change },
+          count,
+        ),
+      ).toThrow(LastAdminError);
   });
 
   it('allows it while another administrator remains', () => {

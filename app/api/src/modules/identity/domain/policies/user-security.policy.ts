@@ -6,12 +6,6 @@ export interface UserSecurityState {
   deletedAt: Date | null;
 }
 
-export interface AdministrativeChange {
-  role?: string;
-  status?: string;
-  deleted?: boolean;
-}
-
 export function isActiveAdministrator(user: UserSecurityState | null): boolean {
   return (
     user !== null &&
@@ -19,24 +13,6 @@ export function isActiveAdministrator(user: UserSecurityState | null): boolean {
     user.status === 'ACTIVE' &&
     user.deletedAt === null
   );
-}
-
-export function removesAdministratorAccess(
-  change: AdministrativeChange,
-): boolean {
-  return (
-    change.deleted === true ||
-    change.status === 'LOCKED' ||
-    change.role === 'CUSTOMER' ||
-    change.role === 'EMPLOYER'
-  );
-}
-
-export function canRemoveAdministratorAccess(
-  user: UserSecurityState,
-  activeAdministratorCount: number,
-): boolean {
-  return !isActiveAdministrator(user) || activeAdministratorCount > 1;
 }
 
 export function assertKeepsAdministrator(

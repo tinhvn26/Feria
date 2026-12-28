@@ -11,6 +11,7 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { UsersService } from '../../../application/users/users.service.js';
+import { AllowWithoutTwoFactor } from '../decorators/allow-without-two-factor.decorator.js';
 import { CurrentUserId } from '../decorators/current-user-id.decorator.js';
 import { UpdateProfileDto } from '../dto/users/update-profile.request.js';
 import { ChangePasswordRequest } from '../dto/users/change-password.request.js';
@@ -26,6 +27,7 @@ import { Throttle } from '@nestjs/throttler';
 @Controller('user')
 @Throttle({ default: { limit: 120, ttl: 60_000 } })
 @UseGuards(AccessTokenGuard)
+@AllowWithoutTwoFactor()
 @UseFilters(UsersExceptionFilter)
 export class UsersController {
   constructor(private readonly usersService: UsersService) {}

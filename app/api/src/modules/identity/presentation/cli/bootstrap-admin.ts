@@ -1,69 +1,19 @@
 import 'dotenv/config';
-import { isEmail } from 'class-validator';
 import { pathToFileURL } from 'node:url';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
-import { revokeUserCredentials } from '../../infrastructure/persistence/user-credentials.js';
+import {
+  BootstrapAdminService,
+  type BootstrapAdminResult,
+} from '../../application/users/bootstrap-admin.service.js';
+import { PrismaUserRepository } from '../../infrastructure/persistence/prisma-user.repository.js';
 
-export interface BootstrapAdminResult {
-  id: string;
-  email: string;
-  alreadyAdmin: boolean;
-}
-
-export async function bootstrapAdmin(
+export function bootstrapAdmin(
   prisma: PrismaService,
   email: string,
 ): Promise<BootstrapAdminResult> {
-  const emailNormalized = email.trim().toLowerCase();
-  if (emailNormalized.length > 254 || !isEmail(emailNormalized)) {
-    throw new Error('Cần email hợp lệ của một tài khoản đã tồn tại');
-  }
-  return prisma.$transaction(async (tx) => {
-    await tx.$executeRaw`
-      UPDATE "User" SET "authVersion" = "authVersion"
-      WHERE "emailNormalized" = ${emailNormalized}
-        AND "status" = 'ACTIVE' AND "deletedAt" IS NULL
-    `;
-    const user = await tx.user.findFirst({
-      where: { emailNormalized, status: 'ACTIVE', deletedAt: null },
-    });
-    if (!user)
-      throw new Error(
-        'Cần tài khoản đang hoạt động, chưa bị xoá với email này',
-      );
-    if (user.role === 'ADMIN') {
-      return { id: user.id, email: user.emailNormalized, alreadyAdmin: true };
-    }
-    if (user.role !== 'CUSTOMER' && user.role !== 'EMPLOYER')
-      throw new Error('Tài khoản có vai trò không được hỗ trợ');
-    const existingAdmins = await tx.user.count({
-      where: { role: 'ADMIN', status: 'ACTIVE', deletedAt: null },
-    });
-    if (existingAdmins > 0) {
-      throw new Error(
-        'Đã có quản trị viên đang hoạt động; hãy dùng API quản trị để quản lý vai trò',
-      );
-    }
-    const now = new Date();
-    const result = await tx.user.updateMany({
-      where: {
-        id: user.id,
-        role: user.role,
-        status: 'ACTIVE',
-        deletedAt: null,
-        authVersion: user.authVersion,
-      },
-      data: {
-        role: 'ADMIN',
-        authVersion: { increment: 1 },
-        updatedAt: now,
-      },
-    });
-    if (result.count !== 1)
-      throw new Error('Tài khoản đã thay đổi trong lúc khởi tạo; hãy chạy lại lệnh');
-    await revokeUserCredentials(tx, user.id, now);
-    return { id: user.id, email: user.emailNormalized, alreadyAdmin: false };
-  });
+  return new BootstrapAdminService(new PrismaUserRepository(prisma), {
+    now: () => new Date(),
+  }).run(email);
 }
 
 async function main(): Promise<void> {

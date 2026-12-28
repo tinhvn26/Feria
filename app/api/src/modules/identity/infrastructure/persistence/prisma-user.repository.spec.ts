@@ -19,14 +19,21 @@ import {
   AccountChangedError,
   AdminRequiredError,
   LastAdminError,
+  UserUnavailableError,
 } from '../../domain/errors/users.errors.js';
 import { EmailAlreadyExistsError } from '../../domain/errors/auth.errors.js';
+import { AdminUsersService } from '../../application/users/admin-users.service.js';
+import { UsersService } from '../../application/users/users.service.js';
 import { PrismaUserRepository } from './prisma-user.repository.js';
 import { bootstrapAdmin } from '../../presentation/cli/bootstrap-admin.js';
+
+const noAttempts = { hit: async () => 0, clear: async () => undefined };
 
 describe('PrismaUserRepository account security transactions', () => {
   let prisma: PrismaService;
   let repository: PrismaUserRepository;
+  let users: UsersService;
+  let admins: AdminUsersService;
   let database: TestDatabase;
   let user: User;
 
@@ -70,6 +77,14 @@ describe('PrismaUserRepository account security transactions', () => {
     prisma = new PrismaService();
     await prisma.$connect();
     repository = new PrismaUserRepository(prisma);
+    const clock = { now: () => new Date() };
+    users = new UsersService(
+      repository,
+      { hash: async (password) => password, verify: async () => true },
+      noAttempts,
+      clock,
+    );
+    admins = new AdminUsersService(repository, clock);
   });
 
   beforeEach(async () => {
@@ -89,22 +104,22 @@ describe('PrismaUserRepository account security transactions', () => {
   });
 
   it('maps account fields separately from its profile projection', async () => {
-    const result = await repository.updateProfile(user.id, {
+    const result = await users.updateProfile(user.id, {
       phoneNumber: '+84901234567',
       avatarUrl: 'https://example.com/avatar.png',
     });
-    expect(result?.user.phoneNumber).toBe('+84901234567');
-    expect(result?.avatarUrl).toBe('https://example.com/avatar.png');
-    expect(result?.profileUpdatedAt).toBeInstanceOf(Date);
+    expect(result.phoneNumber).toBe('+84901234567');
+    expect(result.avatarUrl).toBe('https://example.com/avatar.png');
     const credentialUser = await repository.findByEmail(user.emailNormalized);
     expect(credentialUser).toMatchObject({
       id: user.id,
       phoneNumber: '+84901234567',
     });
     expect(credentialUser).not.toHaveProperty('avatarUrl');
-    expect((await repository.findProfileById(user.id))?.avatarUrl).toBe(
-      result?.avatarUrl,
-    );
+    expect(await repository.findProfileById(user.id)).toMatchObject({
+      avatarUrl: result.avatarUrl,
+      profileUpdatedAt: expect.any(Date),
+    });
   });
 
   it('rolls back account creation if nested profile creation fails', async () => {
@@ -137,7 +152,7 @@ describe('PrismaUserRepository account security transactions', () => {
 
   it('changes avatar without mutating account credentials, timestamps or sessions', async () => {
     const before = await repository.findById(user.id);
-    await repository.updateProfile(user.id, {
+    await users.updateProfile(user.id, {
       fullName: user.fullName,
       phoneNumber: user.phoneNumber,
       avatarUrl: 'https://example.com/new-avatar.png',
@@ -154,29 +169,28 @@ describe('PrismaUserRepository account security transactions', () => {
   });
 
   it('preserves omitted profile fields and clears explicitly nullable fields without changing authVersion', async () => {
-    await repository.updateProfile(user.id, {
+    await users.updateProfile(user.id, {
       phoneNumber: '+84901234567',
       avatarUrl: 'https://example.com/avatar.png',
     });
-    const renamed = await repository.updateProfile(user.id, {
+    const renamed = await users.updateProfile(user.id, {
       fullName: 'Renamed Customer',
     });
-    expect(renamed?.user).toMatchObject({
+    expect(renamed).toMatchObject({
       fullName: 'Renamed Customer',
       phoneNumber: '+84901234567',
-      authVersion: 0,
+      avatarUrl: 'https://example.com/avatar.png',
     });
-    expect(renamed?.avatarUrl).toBe('https://example.com/avatar.png');
-    const cleared = await repository.updateProfile(user.id, {
+    const cleared = await users.updateProfile(user.id, {
       phoneNumber: null,
       avatarUrl: null,
     });
-    expect(cleared?.user).toMatchObject({
+    expect(cleared).toMatchObject({
       fullName: 'Renamed Customer',
       phoneNumber: null,
-      authVersion: 0,
+      avatarUrl: null,
     });
-    expect(cleared?.avatarUrl).toBeNull();
+    expect((await repository.findById(user.id))?.authVersion).toBe(0);
   });
 
   it('rolls back account name and phone when the profile write fails', async () => {
@@ -184,7 +198,7 @@ describe('PrismaUserRepository account security transactions', () => {
     const restore = await database.failWrites('UserProfile', 'UPDATE');
     try {
       await expect(
-        repository.updateProfile(user.id, {
+        users.updateProfile(user.id, {
           fullName: 'Must Roll Back',
           phoneNumber: '+84901234567',
           avatarUrl: 'https://example.com/failed.png',
@@ -203,7 +217,7 @@ describe('PrismaUserRepository account security transactions', () => {
       avatarUrl: null,
       profileUpdatedAt: null,
     });
-    await repository.updateProfile(user.id, {
+    await users.updateProfile(user.id, {
       avatarUrl: 'https://example.com/recreated.png',
     });
     expect((await repository.findProfileById(user.id))?.avatarUrl).toBe(
@@ -213,12 +227,12 @@ describe('PrismaUserRepository account security transactions', () => {
       where: { id: user.id },
       data: { status: 'LOCKED' },
     });
-    expect(
-      await repository.updateProfile(user.id, {
+    await expect(
+      users.updateProfile(user.id, {
         fullName: 'Must Not Change',
         avatarUrl: null,
       }),
-    ).toBeNull();
+    ).rejects.toBeInstanceOf(UserUnavailableError);
     expect((await repository.findProfileById(user.id))?.avatarUrl).toBe(
       'https://example.com/recreated.png',
     );
@@ -251,10 +265,9 @@ describe('PrismaUserRepository account security transactions', () => {
         expiresAt: action.expiresAt,
       },
     });
-    await repository.changePassword(user.id, {
-      expectedPasswordHash: user.passwordHash,
-      expectedAuthVersion: user.authVersion,
-      passwordHash: 'replacement-hash',
+    await users.changePassword(user.id, {
+      currentPassword: 'password',
+      newPassword: 'replacement-hash',
     });
     expect(await repository.findById(user.id)).toMatchObject({
       passwordHash: 'replacement-hash',
@@ -278,24 +291,35 @@ describe('PrismaUserRepository account security transactions', () => {
   });
 
   it.each(['password', 'version', 'locked', 'deleted'])(
-    'rejects stale credential proof after the account is %s without a partial mutation',
+    'rejects stale credential proof when the account is changed (%s) after the password check',
     async (change) => {
-      await prisma.user.update({
-        where: { id: user.id },
-        data:
-          change === 'password'
-            ? { passwordHash: 'already-changed' }
-            : change === 'version'
-              ? { authVersion: 1 }
-              : change === 'locked'
-                ? { status: 'LOCKED' }
-                : { deletedAt: new Date() },
-      });
+      // Hashing runs between the password check and the transaction.
+      const racing = new UsersService(
+        repository,
+        {
+          verify: async () => true,
+          hash: async (password) => {
+            await prisma.user.update({
+              where: { id: user.id },
+              data:
+                change === 'password'
+                  ? { passwordHash: 'already-changed' }
+                  : change === 'version'
+                    ? { authVersion: 1 }
+                    : change === 'locked'
+                      ? { status: 'LOCKED' }
+                      : { deletedAt: new Date() },
+            });
+            return password;
+          },
+        },
+        noAttempts,
+        { now: () => new Date() },
+      );
       await expect(
-        repository.changePassword(user.id, {
-          expectedPasswordHash: user.passwordHash,
-          expectedAuthVersion: user.authVersion,
-          passwordHash: 'must-not-be-written',
+        racing.changePassword(user.id, {
+          currentPassword: 'password',
+          newPassword: 'must-not-be-written',
         }),
       ).rejects.toBeInstanceOf(AccountChangedError);
       const persisted = await prisma.user.findUniqueOrThrow({
@@ -314,10 +338,9 @@ describe('PrismaUserRepository account security transactions', () => {
     const restore = await database.failWrites('AuthSession', 'UPDATE');
     try {
       await expect(
-        repository.changePassword(user.id, {
-          expectedPasswordHash: user.passwordHash,
-          expectedAuthVersion: user.authVersion,
-          passwordHash: 'must-roll-back',
+        users.changePassword(user.id, {
+          currentPassword: 'password',
+          newPassword: 'must-roll-back',
         }),
       ).rejects.toThrow();
       expect(await repository.findById(user.id)).toMatchObject({
@@ -330,10 +353,7 @@ describe('PrismaUserRepository account security transactions', () => {
   });
 
   it('soft-deletes an account, revokes its sessions, and excludes it from lookups and lists', async () => {
-    await repository.deleteOwnAccount(user.id, {
-      expectedPasswordHash: user.passwordHash,
-      expectedAuthVersion: user.authVersion,
-    });
+    await users.deleteAccount(user.id, 'password');
     expect(await repository.findById(user.id)).toBeNull();
     expect(await repository.findByEmail(user.emailNormalized)).toBeNull();
     expect(await repository.list({ page: 1, limit: 20 })).toEqual({
@@ -353,10 +373,7 @@ describe('PrismaUserRepository account security transactions', () => {
   it('prevents the last administrator from deleting their own account', async () => {
     const admin = await createUser('ADMIN');
     await expect(
-      repository.deleteOwnAccount(admin.id, {
-        expectedPasswordHash: admin.passwordHash,
-        expectedAuthVersion: admin.authVersion,
-      }),
+      users.deleteAccount(admin.id, 'password'),
     ).rejects.toBeInstanceOf(LastAdminError);
     expect(await repository.findById(admin.id)).toMatchObject({
       role: 'ADMIN',
@@ -365,17 +382,17 @@ describe('PrismaUserRepository account security transactions', () => {
     });
   });
 
-  it.each([
-    { role: 'CUSTOMER' as const },
-    { status: 'LOCKED' as const },
-    { deleted: true as const },
-  ])(
-    'rejects removal of the final active administrator: %j',
+  it.each(['demote', 'lock', 'delete'])(
+    'rejects removal of the final active administrator: %s',
     async (change) => {
       const admin = await createUser('ADMIN');
       await createSession(admin.id);
       await expect(
-        repository.adminUpdate(admin.id, admin.id, change),
+        change === 'demote'
+          ? admins.updateRole(admin.id, admin.id, 'CUSTOMER')
+          : change === 'lock'
+            ? admins.updateStatus(admin.id, admin.id, 'LOCKED')
+            : admins.delete(admin.id, admin.id),
       ).rejects.toBeInstanceOf(LastAdminError);
       expect(await repository.findById(admin.id)).toMatchObject({
         role: 'ADMIN',
@@ -400,7 +417,7 @@ describe('PrismaUserRepository account security transactions', () => {
       const actor = await createUser('ADMIN');
       await prisma.user.update({ where: { id: actor.id }, data: change });
       await expect(
-        repository.adminUpdate(actor.id, user.id, { role: 'ADMIN' }),
+        admins.updateRole(actor.id, user.id, 'ADMIN'),
       ).rejects.toBeInstanceOf(AdminRequiredError);
       expect(await repository.findById(user.id)).toMatchObject({
         role: 'CUSTOMER',
@@ -413,10 +430,12 @@ describe('PrismaUserRepository account security transactions', () => {
     const actor = await createUser('ADMIN');
     const target = await createUser('ADMIN');
     await createSession(target.id);
-    const result = await repository.adminUpdate(actor.id, target.id, {
+    const result = await admins.updateRole(actor.id, target.id, 'CUSTOMER');
+    expect(result.role).toBe('CUSTOMER');
+    expect(await repository.findById(target.id)).toMatchObject({
       role: 'CUSTOMER',
+      authVersion: 1,
     });
-    expect(result.user).toMatchObject({ role: 'CUSTOMER', authVersion: 1 });
     expect(
       await prisma.authSession.count({
         where: { userId: target.id, revokedAt: null },
@@ -432,8 +451,8 @@ describe('PrismaUserRepository account security transactions', () => {
   it('keeps unchanged administrator role and status updates idempotent without revoking sessions', async () => {
     const actor = await createUser('ADMIN');
     const before = await repository.findById(user.id);
-    await repository.adminUpdate(actor.id, user.id, { role: 'CUSTOMER' });
-    await repository.adminUpdate(actor.id, user.id, { status: 'ACTIVE' });
+    await admins.updateRole(actor.id, user.id, 'CUSTOMER');
+    await admins.updateStatus(actor.id, user.id, 'ACTIVE');
     expect(await repository.findById(user.id)).toEqual(before);
     expect(
       await prisma.authSession.count({
@@ -444,7 +463,7 @@ describe('PrismaUserRepository account security transactions', () => {
 
   it('filters and paginates user searches consistently', async () => {
     const admin = await createUser('ADMIN');
-    await repository.adminUpdate(admin.id, user.id, { status: 'LOCKED' });
+    await admins.updateStatus(admin.id, user.id, 'LOCKED');
     const result = await repository.list({
       page: 1,
       limit: 1,
@@ -534,8 +553,8 @@ describe('PrismaUserRepository account security transactions', () => {
     const first = await createUser('ADMIN');
     const second = await createUser('ADMIN');
     const results = await Promise.allSettled([
-      repository.adminUpdate(first.id, first.id, { role: 'CUSTOMER' }),
-      repository.adminUpdate(second.id, second.id, { role: 'CUSTOMER' }),
+      admins.updateRole(first.id, first.id, 'CUSTOMER'),
+      admins.updateRole(second.id, second.id, 'CUSTOMER'),
     ]);
     expect(results.filter((item) => item.status === 'fulfilled')).toHaveLength(
       1,

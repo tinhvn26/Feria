@@ -1,9 +1,17 @@
 import {
+  changeUserRole,
+  changeUserStatus,
+  deleteUser,
+  type User,
+} from '../../domain/entities/user.js';
+import { isActiveAdministrator } from '../../domain/policies/user-security.policy.js';
+import {
   isUserRole,
   type UserRole,
 } from '../../domain/types/user-role.type.js';
 import type { UserStatus } from '../../domain/types/user-status.type.js';
 import {
+  AdminRequiredError,
   InvalidAccountInputError,
   UserNotFoundError,
 } from '../../domain/errors/users.errors.js';
@@ -11,6 +19,8 @@ import type {
   UserListQuery,
   AdminUserRepository,
 } from '../ports/user.repository.js';
+import { assertAdministratorRemains } from './administrator-guard.js';
+import type { UserProfileRecord } from './user-profile.record.js';
 import {
   toUserProfileResult,
   type UserProfileResult,
@@ -25,7 +35,10 @@ export interface UserListResult {
 }
 
 export class AdminUsersService {
-  constructor(private readonly userRepository: AdminUserRepository) {}
+  constructor(
+    private readonly userRepository: AdminUserRepository,
+    private readonly clock: { now(): Date },
+  ) {}
 
   async list(query: UserListQuery): Promise<UserListResult> {
     const q = typeof query.q === 'string' ? query.q.trim() : query.q;
@@ -64,33 +77,45 @@ export class AdminUsersService {
     return toUserProfileResult(user);
   }
 
-  async updateStatus(
-    actorId: string,
-    userId: string,
-    status: UserStatus,
-  ): Promise<UserProfileResult> {
+  async updateStatus(actorId: string, userId: string, status: UserStatus): Promise<UserProfileResult> {
     if (status !== 'ACTIVE' && status !== 'LOCKED') {
       throw new InvalidAccountInputError('Trạng thái người dùng không được hỗ trợ');
     }
     return toUserProfileResult(
-      await this.userRepository.adminUpdate(actorId, userId, { status }),
+      await this.change(actorId, userId, (user, now) =>
+        changeUserStatus(user, status, now),
+      ),
     );
   }
 
-  async updateRole(
-    actorId: string,
-    userId: string,
-    role: UserRole,
-  ): Promise<UserProfileResult> {
+  async updateRole(actorId: string, userId: string, role: UserRole): Promise<UserProfileResult> {
     if (!isUserRole(role)) {
       throw new InvalidAccountInputError('Vai trò người dùng không được hỗ trợ');
     }
     return toUserProfileResult(
-      await this.userRepository.adminUpdate(actorId, userId, { role }),
+      await this.change(actorId, userId, (user, now) =>
+        changeUserRole(user, role, now),
+      ),
     );
   }
 
   async delete(actorId: string, userId: string): Promise<void> {
-    await this.userRepository.adminUpdate(actorId, userId, { deleted: true });
+    await this.change(actorId, userId, deleteUser);
+  }
+
+  private change(actorId: string, userId: string, apply: (user: User, now: Date) => User): Promise<UserProfileRecord> {
+    return this.userRepository.transaction({ userId }, async (store) => {
+      if (!isActiveAdministrator(await store.findById(actorId)))
+        throw new AdminRequiredError();
+      const profile = await store.findProfileById(userId);
+      if (!profile) throw new UserNotFoundError();
+      const now = this.clock.now();
+      const next = apply(profile.user, now);
+      if (next === profile.user) return profile;
+      await assertAdministratorRemains(store, profile.user, next);
+      await store.save(next, profile.user.authVersion);
+      await store.revokeCredentials(userId, now);
+      return { ...profile, user: next };
+    });
   }
 }

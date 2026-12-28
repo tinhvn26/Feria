@@ -1,7 +1,6 @@
-import type { CredentialSnapshot, User } from '../../domain/entities/user.js';
+import type { User } from '../../domain/entities/user.js';
 import type { UserRole } from '../../domain/types/user-role.type.js';
 import type { UserStatus } from '../../domain/types/user-status.type.js';
-import type { UpdateProfileInput } from '../users/update-profile.input.js';
 import type { UserProfileDetails, UserProfileRecord } from '../users/user-profile.record.js';
 
 export const USER_REPOSITORY = Symbol('USER_REPOSITORY');
@@ -13,13 +12,6 @@ export interface UserListQuery {
   role?: UserRole;
   status?: UserStatus;
 }
-
-export type { CredentialSnapshot };
-
-export type AdminUserChange =
-  | { status: UserStatus; role?: never; deleted?: never }
-  | { role: UserRole; status?: never; deleted?: never }
-  | { deleted: true; status?: never; role?: never };
 
 export type UserLock = { userId: string } | { emailNormalized: string };
 
@@ -51,15 +43,10 @@ export interface UserProfileReader {
   findProfileById(id: string): Promise<UserProfileRecord | null>;
 }
 
-export interface UserProfileRepository extends UserReader, UserProfileReader, UserTransactions {
-  updateProfile(id: string, changes: UpdateProfileInput): Promise<UserProfileRecord | null>;
-  changePassword(id: string, change: CredentialSnapshot & { passwordHash: string }): Promise<void>;
-  deleteOwnAccount(id: string, snapshot: CredentialSnapshot): Promise<void>;
-}
+export interface UserProfileRepository extends UserReader, UserProfileReader, UserTransactions {}
 
 export interface AdminUserRepository extends UserProfileReader, UserTransactions {
   list(query: UserListQuery): Promise<{ users: UserProfileRecord[]; total: number }>;
-  adminUpdate(actorId: string, id: string, change: AdminUserChange): Promise<UserProfileRecord>;
 }
 
 export interface UserRepository extends UserReader, AuthUserRepository, UserProfileRepository, AdminUserRepository {}

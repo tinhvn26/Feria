@@ -1,20 +1,29 @@
-import { InvalidFullNameError } from '../../domain/errors/auth.errors.js';
 import {
   EmptyProfileUpdateError,
   IncorrectPasswordError,
   InvalidAccountInputError,
   UserUnavailableError,
 } from '../../domain/errors/users.errors.js';
+import { GuessablePasswordError } from '../../domain/errors/auth.errors.js';
+import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
 import type { UserProfileRepository } from '../ports/user.repository.js';
-import { isUserActive } from '../../domain/entities/user.js';
+import {
+  assertCredentialSnapshot,
+  changeUserPassword,
+  deleteUser,
+  isUserActive,
+  updateUserProfile,
+  type User,
+} from '../../domain/entities/user.js';
 import {
   isValidCurrentPassword,
-  isValidFullName,
   isValidPassword,
-  isValidPhoneNumber,
 } from '../../domain/policies/user-input.policy.js';
 import { isValidAvatarUrl } from '../../domain/policies/profile-input.policy.js';
+import { isGuessablePassword } from '../../domain/policies/password-strength.policy.js';
+import { verifyCurrentPassword } from '../shared/current-password.js';
+import { assertAdministratorRemains } from './administrator-guard.js';
 import type { UpdateProfileInput } from './update-profile.input.js';
 import {
   toUserProfileResult,
@@ -25,6 +34,8 @@ export class UsersService {
   constructor(
     private readonly userRepository: UserProfileRepository,
     private readonly passwordHasher: PasswordHasher,
+    private readonly passwordAttempts: LoginAttemptLimiter,
+    private readonly clock: { now(): Date },
   ) {}
 
   async getProfile(userId: string): Promise<UserProfileResult> {
@@ -46,35 +57,22 @@ export class UsersService {
       throw new EmptyProfileUpdateError();
     }
 
-    const changes: UpdateProfileInput = {};
-
-    if (input.fullName !== undefined) {
-      if (!isValidFullName(input.fullName)) {
-        throw new InvalidFullNameError();
-      }
-      changes.fullName = input.fullName.trim();
+    const { avatarUrl } = input;
+    if (avatarUrl !== undefined && !isValidAvatarUrl(avatarUrl)) {
+      throw new InvalidAccountInputError('URL ảnh đại diện phải là URL HTTP hoặc HTTPS');
     }
 
-    if (input.avatarUrl !== undefined) {
-      if (!isValidAvatarUrl(input.avatarUrl)) {
-        throw new InvalidAccountInputError('URL ảnh đại diện phải là URL HTTP hoặc HTTPS');
-      }
-      changes.avatarUrl = input.avatarUrl;
-    }
-    if (input.phoneNumber !== undefined) {
-      if (!isValidPhoneNumber(input.phoneNumber)) {
-        throw new InvalidAccountInputError('Số điện thoại phải có từ 7 đến 15 chữ số, có thể bắt đầu bằng +');
-      }
-      changes.phoneNumber = input.phoneNumber?.trim() ?? null;
-    }
+    const profile = await this.userRepository.transaction({ userId }, async (store) => {
+      const user = await store.findById(userId);
+      if (!user || !isUserActive(user)) throw new UserUnavailableError();
+      const next = updateUserProfile(user, input, this.clock.now());
+      if (next !== user) await store.save(next, user.authVersion);
+      if (avatarUrl !== undefined) await store.saveAvatar(userId, avatarUrl);
+      return store.findProfileById(userId);
+    });
+    if (!profile) throw new UserUnavailableError();
 
-    const user = await this.userRepository.updateProfile(userId, changes);
-
-    if (!user) {
-      throw new UserUnavailableError();
-    }
-
-    return toUserProfileResult(user);
+    return toUserProfileResult(profile);
   }
 
   async changePassword(userId: string, input: { currentPassword: string; newPassword: string }): Promise<void> {
@@ -85,19 +83,33 @@ export class UsersService {
     if (input.currentPassword === input.newPassword) {
       throw new InvalidAccountInputError('Mật khẩu mới phải khác mật khẩu hiện tại');
     }
+    if (isGuessablePassword(input.newPassword, user.emailNormalized)) {
+      throw new GuessablePasswordError();
+    }
     const passwordHash = await this.passwordHasher.hash(input.newPassword);
-    await this.userRepository.changePassword(userId, {
-      expectedPasswordHash: user.passwordHash,
-      expectedAuthVersion: user.authVersion,
-      passwordHash,
-    });
+    await this.changeVerified(user, (current, now) =>
+      changeUserPassword(current, passwordHash, now),
+    );
   }
 
   async deleteAccount(userId: string, currentPassword: string): Promise<void> {
     const user = await this.verifyCurrentPassword(userId, currentPassword);
-    await this.userRepository.deleteOwnAccount(userId, {
-      expectedPasswordHash: user.passwordHash,
-      expectedAuthVersion: user.authVersion,
+    await this.changeVerified(user, deleteUser);
+  }
+
+  private changeVerified(verified: User, apply: (user: User, now: Date) => User): Promise<void> {
+    const userId = verified.id;
+    return this.userRepository.transaction({ userId }, async (store) => {
+      const user = await store.findById(userId);
+      assertCredentialSnapshot(user, {
+        expectedPasswordHash: verified.passwordHash,
+        expectedAuthVersion: verified.authVersion,
+      });
+      const now = this.clock.now();
+      const next = apply(user, now);
+      await assertAdministratorRemains(store, user, next);
+      await store.save(next, user.authVersion);
+      await store.revokeCredentials(userId, now);
     });
   }
 
@@ -110,7 +122,12 @@ export class UsersService {
       throw new UserUnavailableError();
     }
     if (
-      !(await this.passwordHasher.verify(currentPassword, user.passwordHash))
+      !(await verifyCurrentPassword(
+        this.passwordHasher,
+        this.passwordAttempts,
+        user,
+        currentPassword,
+      ))
     ) {
       throw new IncorrectPasswordError();
     }

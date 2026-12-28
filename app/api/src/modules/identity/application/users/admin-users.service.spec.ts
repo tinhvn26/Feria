@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { fakeUserStore } from '../../../../../test/support/fake-user-store.js';
 import type { User } from '../../domain/entities/user.js';
 import type { UserRole } from '../../domain/types/user-role.type.js';
 import type { UserStatus } from '../../domain/types/user-status.type.js';
@@ -13,6 +14,8 @@ import type {
   UserListQuery,
 } from '../ports/user.repository.js';
 import { AdminUsersService } from './admin-users.service.js';
+
+const now = new Date('2030-01-02T03:04:05.000Z');
 
 function setup() {
   const user: User = {
@@ -29,6 +32,9 @@ function setup() {
     updatedAt: new Date(),
     deletedAt: null,
   };
+  const actor: User = { ...user, id: 'actor', role: 'ADMIN' };
+  const store = fakeUserStore(user);
+  store.findById.mockResolvedValue(actor);
   const profile = { user, avatarUrl: null, profileUpdatedAt: null };
   const repository = {
     findProfileById: vi
@@ -37,49 +43,99 @@ function setup() {
     list: vi
       .fn<AdminUserRepository['list']>()
       .mockResolvedValue({ users: [profile], total: 21 }),
-    adminUpdate: vi
-      .fn<AdminUserRepository['adminUpdate']>()
-      .mockResolvedValue(profile),
-    transaction: vi.fn() as AdminUserRepository['transaction'],
+    transaction: store.transaction,
   } satisfies AdminUserRepository;
-  return { user, repository, service: new AdminUsersService(repository) };
+  return {
+    user,
+    actor,
+    store,
+    repository,
+    service: new AdminUsersService(repository, { now: () => now }),
+  };
 }
 
 describe('AdminUsersService', () => {
-  it('keeps authority-sensitive status, role and deletion intents behind the atomic repository port', async () => {
-    const { user, repository, service } = setup();
-    const result = await service.updateStatus(
-      'current-actor',
-      user.id,
-      'LOCKED',
+  it('saves status, role and deletion with a new authVersion and revokes credentials', async () => {
+    const { user, actor, store, service } = setup();
+    const result = await service.updateStatus(actor.id, user.id, 'LOCKED');
+    await service.updateRole(actor.id, user.id, 'ADMIN');
+    expect(await service.delete(actor.id, user.id)).toBeUndefined();
+    expect(store.save.mock.calls).toEqual(
+      [{ status: 'LOCKED' }, { role: 'ADMIN' }, { deletedAt: now }].map(
+        (change) => [
+          { ...user, ...change, authVersion: 6, updatedAt: now },
+          5,
+        ],
+      ),
     );
-    expect(repository.adminUpdate).toHaveBeenLastCalledWith(
-      'current-actor',
-      user.id,
-      { status: 'LOCKED' },
+    expect(store.revokeCredentials.mock.calls).toEqual(
+      Array(3).fill([user.id, now]),
     );
-    await service.updateRole('current-actor', user.id, 'ADMIN');
-    expect(repository.adminUpdate).toHaveBeenLastCalledWith(
-      'current-actor',
-      user.id,
-      { role: 'ADMIN' },
+    expect(store.transaction).toHaveBeenCalledWith(
+      { userId: user.id },
+      expect.any(Function),
     );
-    expect(await service.delete('current-actor', user.id)).toBeUndefined();
-    expect(repository.adminUpdate).toHaveBeenLastCalledWith(
-      'current-actor',
-      user.id,
-      { deleted: true },
-    );
+    expect(store.findById).toHaveBeenCalledWith(actor.id);
+    expect(store.countActiveAdministrators).not.toHaveBeenCalled();
     expect(result).toMatchObject({
       id: user.id,
+      status: 'LOCKED',
       phoneNumber: '+84901234567',
       isEmailVerified: false,
     });
     expect(result).not.toHaveProperty('passwordHash');
     expect(result).not.toHaveProperty('authVersion');
-    expect(user.authVersion).toBe(5);
-    expect(user.role).toBe('CUSTOMER');
-    expect(user.status).toBe('ACTIVE');
+  });
+
+  it('does not save or revoke anything when the change has no effect', async () => {
+    const { user, actor, store, service } = setup();
+    await service.updateStatus(actor.id, user.id, 'ACTIVE');
+    await service.updateRole(actor.id, user.id, 'CUSTOMER');
+    expect(store.save).not.toHaveBeenCalled();
+    expect(store.revokeCredentials).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    null,
+    { role: 'CUSTOMER' as const },
+    { status: 'LOCKED' as const },
+  ])(
+    'requires the actor to still be an active administrator: %j',
+    async (change) => {
+      const { user, actor, store, service } = setup();
+      store.findById.mockResolvedValue(change && { ...actor, ...change });
+      await expect(
+        service.updateRole(actor.id, user.id, 'ADMIN'),
+      ).rejects.toBeInstanceOf(AdminRequiredError);
+      expect(store.save).not.toHaveBeenCalled();
+    },
+  );
+
+  it('reports a target that no longer exists', async () => {
+    const { user, actor, store, service } = setup();
+    store.findProfileById.mockResolvedValue(null);
+    await expect(service.delete(actor.id, user.id)).rejects.toBeInstanceOf(
+      UserNotFoundError,
+    );
+    expect(store.save).not.toHaveBeenCalled();
+  });
+
+  it('keeps the last active administrator', async () => {
+    const { actor, store, service } = setup();
+    store.findProfileById.mockResolvedValue({
+      user: actor,
+      avatarUrl: null,
+      profileUpdatedAt: null,
+    });
+    store.countActiveAdministrators.mockResolvedValue(1);
+    for (const change of [
+      () => service.updateStatus(actor.id, actor.id, 'LOCKED'),
+      () => service.updateRole(actor.id, actor.id, 'CUSTOMER'),
+      () => service.delete(actor.id, actor.id),
+    ])
+      await expect(change()).rejects.toBeInstanceOf(LastAdminError);
+    expect(store.save).not.toHaveBeenCalled();
+    expect(store.revokeCredentials).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -92,29 +148,19 @@ describe('AdminUsersService', () => {
     undefined,
     {},
   ])('rejects unsupported role intent before persistence: %j', async (role) => {
-    const { user, repository, service } = setup();
+    const { user, store, service } = setup();
     await expect(
       service.updateRole('actor', user.id, role as UserRole),
     ).rejects.toBeInstanceOf(InvalidAccountInputError);
-    expect(repository.adminUpdate).not.toHaveBeenCalled();
+    expect(store.transaction).not.toHaveBeenCalled();
   });
 
   it.each(['CUSTOMER', 'EMPLOYER', 'ADMIN'] as const)(
-    'accepts %s role assignment and filtering without treating it as administrator authority',
+    'accepts %s role assignment and filtering',
     async (role) => {
       const { user, repository, service } = setup();
-      repository.adminUpdate.mockResolvedValue({
-        user: { ...user, role },
-        avatarUrl: null,
-        profileUpdatedAt: null,
-      });
-      const result = await service.updateRole('actual-admin', user.id, role);
+      const result = await service.updateRole('actor', user.id, role);
       expect(result.role).toBe(role);
-      expect(repository.adminUpdate).toHaveBeenCalledWith(
-        'actual-admin',
-        user.id,
-        { role },
-      );
       await service.list({ page: 1, limit: 20, role });
       expect(repository.list).toHaveBeenCalledWith({
         page: 1,
@@ -128,28 +174,13 @@ describe('AdminUsersService', () => {
   it.each(['INACTIVE', 'locked', true, null, undefined])(
     'rejects unsupported status intent before persistence: %j',
     async (status) => {
-      const { user, repository, service } = setup();
+      const { user, store, service } = setup();
       await expect(
         service.updateStatus('actor', user.id, status as UserStatus),
       ).rejects.toBeInstanceOf(InvalidAccountInputError);
-      expect(repository.adminUpdate).not.toHaveBeenCalled();
+      expect(store.transaction).not.toHaveBeenCalled();
     },
   );
-
-  it('preserves repository failures for revoked administrator access and the last active administrator', async () => {
-    const { user, repository, service } = setup();
-    const authorityError = new AdminRequiredError();
-    repository.adminUpdate.mockRejectedValueOnce(authorityError);
-    await expect(
-      service.updateRole('demoted-actor', user.id, 'ADMIN'),
-    ).rejects.toBe(authorityError);
-    const lastAdminError = new LastAdminError();
-    repository.adminUpdate.mockRejectedValueOnce(lastAdminError);
-    await expect(service.updateStatus('actor', user.id, 'LOCKED')).rejects.toBe(
-      lastAdminError,
-    );
-    expect(repository.adminUpdate).toHaveBeenCalledTimes(2);
-  });
 
   it('normalizes Unicode searches at the same character boundary as HTTP validation', async () => {
     const { repository, service } = setup();

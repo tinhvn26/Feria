@@ -1,7 +1,10 @@
 import { Injectable } from '@nestjs/common';
 import type { Prisma } from '../../../../platform/database/generated/client.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
+import { isWriteConflict } from '../../../../platform/database/write-conflict.js';
+import { removeCartLines } from '../../../cart/contracts/cart.persistence.js';
 import { findActiveAccount } from '../../../identity/contracts/identity.persistence.js';
+import { reservationsInTransaction } from '../../../inventory/contracts/inventory.persistence.js';
 import { findShopState } from '../../../shops/contracts/shops.persistence.js';
 import type {
   OrderRepositories,
@@ -20,6 +23,10 @@ function repositories(
   return {
     orders: new PrismaOrderStore(db),
     reviews: new PrismaOrderReviewStore(db),
+    reservations: reservationsInTransaction(db),
+    cart: {
+      remove: (buyerId, variantIds) => removeCartLines(db, buyerId, variantIds),
+    },
     access: {
       isActiveAccount: async (actor) =>
         (await findActiveAccount(db, actor)) !== null,
@@ -28,31 +35,18 @@ function repositories(
   };
 }
 
-const record = (value: unknown): Record<string, unknown> | undefined =>
-  typeof value === 'object' && value !== null
-    ? (value as Record<string, unknown>)
-    : undefined;
-
 @Injectable()
 export class PrismaOrderUnitOfWork implements OrderUnitOfWork {
   constructor(private readonly prisma: PrismaService) {}
 
   async run<T>(work: (tx: OrderRepositories) => Promise<T>): Promise<T> {
     try {
-      return await this.prisma.$transaction(async (tx) => {
-        await tx.$executeRaw`UPDATE "Order" SET "version" = "version" WHERE "id" = ''`;
-        return work(repositories(tx));
-      });
+      return await this.prisma.$transaction((tx) => work(repositories(tx)));
     } catch (error) {
-      const driver = record(
-        record(record(record(error)?.meta)?.driverAdapterError)?.cause,
-      );
-      if (
-        driver?.originalCode === 'SQLITE_BUSY' ||
-        driver?.originalCode === 'SQLITE_LOCKED'
-      )
+      if (isWriteConflict(error))
         throw new OrderVersionConflictError('Hệ thống đơn hàng đang bận');
-      if (record(error)?.code === 'P2002') throw new OrderConflictError();
+      if ((error as { code?: unknown } | null)?.code === 'P2002')
+        throw new OrderConflictError();
       throw error;
     }
   }

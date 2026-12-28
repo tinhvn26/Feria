@@ -39,6 +39,10 @@ export class InMemoryInventory implements InventoryUnitOfWork {
     }
   }
 
+  runInTurn<T>(work: (tx: InventoryRepositories) => Promise<T>): Promise<T> {
+    return this.run(work);
+  }
+
   read<T>(work: (tx: InventoryRepositories) => Promise<T>): Promise<T> {
     return work(this.repositories());
   }
@@ -110,6 +114,9 @@ export class InMemoryInventory implements InventoryUnitOfWork {
           const saved = { ...stock, version: expectedVersion + 1 };
           state.stocks.set(saved.id, saved);
           return saved;
+        },
+        async saveAll(stocks) {
+          for (const stock of stocks) await this.save(stock, stock.version);
         },
         async findCandidates(variantIds) {
           return [...state.stocks.values()]

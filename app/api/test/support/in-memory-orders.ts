@@ -9,6 +9,7 @@ import {
   OrderConflictError,
   OrderVersionConflictError,
 } from '../../src/modules/orders/domain/errors/order.errors.js';
+import { FakeReservations } from './fake-reservations.js';
 
 export class InMemoryOrders implements OrderUnitOfWork {
   checkouts = new Map<string, OrderCheckoutRecord>();
@@ -17,7 +18,11 @@ export class InMemoryOrders implements OrderUnitOfWork {
   inactiveUsers = new Set<string>();
   reviews: OrderReview[] = [];
   userNames = new Map<string, string>();
+  /** Lines in buyers' carts, as `buyerId:variantId`. */
+  cart = new Set<string>();
   beforeNextRun?: () => void;
+
+  constructor(readonly reservations = new FakeReservations()) {}
 
   async run<T>(work: (tx: OrderRepositories) => Promise<T>): Promise<T> {
     const hook = this.beforeNextRun;
@@ -27,11 +32,14 @@ export class InMemoryOrders implements OrderUnitOfWork {
       checkouts: new Map(this.checkouts),
       orders: new Map(this.orders),
       reviews: [...this.reviews],
+      cart: new Set(this.cart),
     };
+    const holds = new Map(this.reservations.reservations);
     try {
       return await work(this.repositories());
     } catch (error) {
       Object.assign(this, before);
+      this.reservations.reservations = holds;
       throw error;
     }
   }
@@ -92,6 +100,12 @@ export class InMemoryOrders implements OrderUnitOfWork {
           const saved = { ...order, version: expectedVersion + 1 };
           state.orders.set(saved.id, saved);
           return saved;
+        },
+      },
+      reservations: state.reservations,
+      cart: {
+        async remove(buyerId, variantIds) {
+          for (const id of variantIds) state.cart.delete(`${buyerId}:${id}`);
         },
       },
       reviews: {

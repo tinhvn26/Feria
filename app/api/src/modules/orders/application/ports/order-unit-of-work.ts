@@ -1,3 +1,4 @@
+import type { TransactionReservations } from '../../../inventory/contracts/inventory.api.js';
 import type { ShopActor } from '../../../shops/contracts/shops.api.js';
 import type { OrderReview } from '../../domain/entities/order-review.js';
 import type { Order, OrderStatus } from '../../domain/entities/order.js';
@@ -35,9 +36,7 @@ export interface OrderStore {
 
 export interface OrderAccessReader {
   isActiveAccount(actor: OrderActor): Promise<boolean>;
-  findShopState(
-    shopId: string,
-  ): Promise<{ ownerId: string; sellable: boolean } | null>;
+  findShopState(shopId: string): Promise<{ ownerId: string; sellable: boolean } | null>;
 }
 
 export interface ProductReviewRecord extends OrderReview {
@@ -48,7 +47,6 @@ export interface ProductReviewRecord extends OrderReview {
 export interface OrderReviewStore {
   insert(review: OrderReview): Promise<void>;
   listByOrder(orderId: string): Promise<OrderReview[]>;
-  /** Newest first; average is over all of the product's reviews, null when there are none. */
   listByProduct(query: {
     productId: string;
     page: number;
@@ -60,10 +58,16 @@ export interface OrderReviewStore {
   }>;
 }
 
+export interface BuyerCart {
+  remove(buyerId: string, variantIds: string[]): Promise<void>;
+}
+
 export interface OrderRepositories {
   orders: OrderStore;
   access: OrderAccessReader;
   reviews: OrderReviewStore;
+  reservations: TransactionReservations;
+  cart: BuyerCart;
 }
 
 export interface OrderUnitOfWork {

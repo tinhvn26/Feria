@@ -1,8 +1,4 @@
 import 'reflect-metadata';
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, resolve, sep } from 'node:path';
 import {
   afterAll,
   beforeAll,
@@ -12,6 +8,10 @@ import {
   it,
   vi,
 } from 'vitest';
+import {
+  createTestDatabase,
+  type TestDatabase,
+} from '../../../../../test/support/database.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import type { OrderCheckoutRecord } from '../../application/ports/order-unit-of-work.js';
 import { placeOrder, type Order } from '../../domain/entities/order.js';
@@ -26,7 +26,7 @@ describe('Prisma order adapters', () => {
   let prisma: PrismaService;
   let store: PrismaOrderStore;
   let unitOfWork: PrismaOrderUnitOfWork;
-  let directory: string;
+  let database: TestDatabase;
   const t0 = new Date('2026-11-28T00:00:00.000Z');
 
   const line = (variantId: string, quantity = 2) => ({
@@ -72,27 +72,8 @@ describe('Prisma order adapters', () => {
   });
 
   beforeAll(async () => {
-    directory = await mkdtemp(join(tmpdir(), 'marketplate-orders-test-'));
-    const url = `file:${join(directory, 'test.db').replaceAll('\\', '/')}`;
-    vi.stubEnv('DATABASE_URL', url);
-    const connection = await new PrismaBetterSqlite3({ url }).connect();
-    try {
-      const migrations = new URL(
-        '../'.repeat(5) + 'prisma/migrations/',
-        import.meta.url,
-      );
-      for (const entry of (await readdir(migrations, { withFileTypes: true }))
-        .filter((item) => item.isDirectory())
-        .sort((a, b) => a.name.localeCompare(b.name)))
-        await connection.executeScript(
-          await readFile(
-            new URL(`${entry.name}/migration.sql`, migrations),
-            'utf8',
-          ),
-        );
-    } finally {
-      await connection.dispose();
-    }
+    database = await createTestDatabase();
+    vi.stubEnv('DATABASE_URL', database.url);
     prisma = new PrismaService();
     await prisma.$connect();
     store = new PrismaOrderStore(prisma);
@@ -151,17 +132,7 @@ describe('Prisma order adapters', () => {
   afterAll(async () => {
     await prisma?.$disconnect();
     vi.unstubAllEnvs();
-    if (directory) {
-      const target = resolve(directory);
-      if (
-        !target.startsWith(resolve(tmpdir()) + sep) ||
-        !target.includes('marketplate-orders-test-')
-      )
-        throw new Error(
-          'Refusing to remove a directory outside the test workspace',
-        );
-      await rm(target, { recursive: true, force: true });
-    }
+    await database?.drop();
   });
 
   it('round-trips a checkout with its orders and lines', async () => {

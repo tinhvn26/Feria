@@ -14,8 +14,8 @@ describe('PlainTextAccountActionMessageBuilder', () => {
     });
 
     expect(message).toEqual({
-      subject: 'Đặt lại mật khẩu Marketplace',
-      text: 'Đặt lại mật khẩu của bạn:\nOTP: K7QM4TXP\nNhập mã gồm 8 ký tự này trong Marketplace để đặt mật khẩu mới.\n\nYêu cầu này hết hạn sau 15 phút. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.',
+      subject: 'Đặt lại mật khẩu Feria',
+      text: 'Đặt lại mật khẩu của bạn:\nOTP: K7QM4TXP\nNhập mã gồm 8 ký tự này trong Feria để đặt mật khẩu mới.\n\nYêu cầu này hết hạn sau 15 phút. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.',
     });
   });
 
@@ -23,14 +23,14 @@ describe('PlainTextAccountActionMessageBuilder', () => {
     {
       purpose: 'VERIFY_EMAIL' as const,
       path: 'verify-email',
-      subject: 'Xác minh email Marketplace',
+      subject: 'Xác minh email Feria',
       expiresInMinutes: 1440,
       lifetime: '24 giờ',
     },
     {
       purpose: 'CHANGE_EMAIL' as const,
       path: 'change-email',
-      subject: 'Xác nhận email mới cho Marketplace',
+      subject: 'Xác nhận email mới cho Feria',
       expiresInMinutes: 15,
       lifetime: '15 phút',
     },

@@ -26,6 +26,7 @@ describe('isGuessablePassword', () => {
     'matkhau123',
     'AnhYeuEm123',
     'Marketplace1',
+    'Feria2026!',
   ])(
     'refuses a common word with digits or symbols around it: %s',
     (password) => {

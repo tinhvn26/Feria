@@ -42,10 +42,10 @@ describe('the setup link', () => {
     expect(toBase32(Buffer.from('foobar'))).toBe('MZXW6YTBOI');
     const uri = new URL(totpSetupUri(secret, 'admin+shop@example.com'));
     expect(uri.protocol).toBe('otpauth:');
-    expect(decodeURIComponent(uri.pathname)).toMatch(/Marketplace:admin\+shop@example\.com$/);
+    expect(decodeURIComponent(uri.pathname)).toMatch(/Feria:admin\+shop@example\.com$/);
     expect(Object.fromEntries(uri.searchParams)).toEqual({
       secret: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ',
-      issuer: 'Marketplace',
+      issuer: 'Feria',
     });
   });
 });

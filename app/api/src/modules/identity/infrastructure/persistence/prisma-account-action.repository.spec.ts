@@ -38,7 +38,7 @@ describe('PrismaAccountActionRepository reset attempts', () => {
       expiresAt: new Date(now.getTime() + 15 * 60_000),
       now,
       mail: {
-        subject: 'Đặt lại mật khẩu Marketplace',
+        subject: 'Đặt lại mật khẩu Feria',
         text: 'Code: 123456',
       },
       ...overrides,

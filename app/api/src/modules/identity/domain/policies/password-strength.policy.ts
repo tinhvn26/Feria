@@ -19,7 +19,7 @@ const COMMON_PASSWORD_WORDS = new Set(
   tinhban conyeume conyeuba bameyeu bome giadinh hanhphuc mayman thanhcong khongbiet khongco
   khongnho khongcogi khongcopass saobang congchua hoangtu connguoi vietnam vietnamvodich
   toiyeuvietnam hanoi saigon saigondep hochiminh danang haiphong cantho nguyen tran le pham
-  marketplace marketplate shop seller customer employer
+  feria marketplace marketplate shop seller customer employer
   `
     .trim()
     .split(/\s+/),

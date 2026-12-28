@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 
 const STEP_MS = 30_000;
-const ISSUER = 'Marketplace';
+const ISSUER = 'Feria';
 const BASE32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
 
 export function totpCode(secret: Buffer, step: number): string {

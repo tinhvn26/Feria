@@ -1,4 +1,4 @@
-import type { InventoryReservations } from '../../../inventory/contracts/inventory.api.js';
+import type { TransactionReservations } from '../../../inventory/contracts/inventory.api.js';
 import {
   ShopAccessDeniedError,
   ShopNotFoundError,
@@ -43,7 +43,6 @@ export class OrderFulfilmentService {
   constructor(
     private readonly unitOfWork: OrderUnitOfWork,
     private readonly shops: ShopAccess,
-    private readonly reservations: InventoryReservations,
     private readonly clock: { now(): Date },
   ) {}
 
@@ -91,7 +90,8 @@ export class OrderFulfilmentService {
   ): Promise<OrderView> {
     return this.change(scope, id, input.version, actor, {
       next: confirmOrder,
-      inventory: (order) => this.reservations.confirm(order.reservationId),
+      stock: (reservations, order) =>
+        reservations.confirm(order.reservationId),
     });
   }
 
@@ -103,15 +103,14 @@ export class OrderFulfilmentService {
   ): Promise<OrderView> {
     return this.change(scope, id, input.version, actor, {
       next: shipOrder,
-      inventory: async (order) => {
-        const { allocations } = await this.reservations.get(
-          order.reservationId,
-        );
+      stock: async (reservations, order) => {
+        const { allocations } = await reservations.get(order.reservationId);
+        // Orders shipped before stock shared this transaction may be half shipped.
         const pending = new Set(
           allocations.filter((a) => !a.shipped).map((a) => a.warehouseId),
         );
         for (const warehouseId of pending)
-          await this.reservations.ship(order.reservationId, warehouseId);
+          await reservations.ship(order.reservationId, warehouseId);
       },
     });
   }
@@ -124,7 +123,7 @@ export class OrderFulfilmentService {
   ): Promise<OrderView> {
     return this.change(scope, id, input.version, actor, {
       next: deliverOrder,
-      inventory: async () => undefined,
+      stock: async () => undefined,
     });
   }
 
@@ -139,8 +138,8 @@ export class OrderFulfilmentService {
     return this.change(scope, id, input.version, actor, {
       next: (order, now) =>
         cancelOrder(order, by, cancelReason(input.reason, true), now),
-      inventory: (order) =>
-        releaseForCancel(this.reservations, order.reservationId),
+      stock: (reservations, order) =>
+        releaseForCancel(reservations, order.reservationId),
     });
   }
 
@@ -151,7 +150,10 @@ export class OrderFulfilmentService {
     actor: OrderActor,
     steps: {
       next: (order: Order, now: Date) => Order;
-      inventory: (order: Order) => Promise<unknown>;
+      stock: (
+        reservations: TransactionReservations,
+        order: Order,
+      ) => Promise<unknown>;
     },
   ): Promise<OrderView> {
     await this.authorize(scope, actor);
@@ -159,8 +161,8 @@ export class OrderFulfilmentService {
     return transition(this.unitOfWork, id, version, {
       visible: (order) => inScope(scope, order),
       next: (order) => steps.next(order, now),
-      inventory: steps.inventory,
       recheck: (access) => recheck(access, scope, actor),
+      stock: steps.stock,
     });
   }
 

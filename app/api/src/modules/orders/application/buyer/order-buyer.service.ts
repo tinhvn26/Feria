@@ -1,4 +1,3 @@
-import type { InventoryReservations } from '../../../inventory/contracts/inventory.api.js';
 import { cancelOrder } from '../../domain/entities/order.js';
 import {
   cancelReason,
@@ -25,7 +24,6 @@ import {
 export class OrderBuyerService {
   constructor(
     private readonly unitOfWork: OrderUnitOfWork,
-    private readonly reservations: InventoryReservations,
     private readonly clock: { now(): Date },
   ) {}
 
@@ -58,9 +56,9 @@ export class OrderBuyerService {
     return transition(this.unitOfWork, id, input.version, {
       visible: (order) => order.buyerId === actor.userId,
       next: (order) => cancelOrder(order, 'BUYER', reason, now),
-      inventory: (order) =>
-        releaseForCancel(this.reservations, order.reservationId),
       recheck: (access) => requireActiveAccount(access, actor),
+      stock: (reservations, order) =>
+        releaseForCancel(reservations, order.reservationId),
     });
   }
 }

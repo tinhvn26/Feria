@@ -56,20 +56,15 @@ const clock = { now: () => new Date() };
     },
     {
       provide: OrderBuyerService,
-      inject: [ORDER_UNIT_OF_WORK, INVENTORY_RESERVATIONS],
-      useFactory: (
-        unitOfWork: OrderUnitOfWork,
-        reservations: InventoryReservations,
-      ) => new OrderBuyerService(unitOfWork, reservations, clock),
+      inject: [ORDER_UNIT_OF_WORK],
+      useFactory: (unitOfWork: OrderUnitOfWork) =>
+        new OrderBuyerService(unitOfWork, clock),
     },
     {
       provide: OrderFulfilmentService,
-      inject: [ORDER_UNIT_OF_WORK, SHOP_ACCESS, INVENTORY_RESERVATIONS],
-      useFactory: (
-        unitOfWork: OrderUnitOfWork,
-        shops: ShopAccess,
-        reservations: InventoryReservations,
-      ) => new OrderFulfilmentService(unitOfWork, shops, reservations, clock),
+      inject: [ORDER_UNIT_OF_WORK, SHOP_ACCESS],
+      useFactory: (unitOfWork: OrderUnitOfWork, shops: ShopAccess) =>
+        new OrderFulfilmentService(unitOfWork, shops, clock),
     },
     {
       provide: OrderReviewService,

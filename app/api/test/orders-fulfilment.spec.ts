@@ -97,10 +97,10 @@ describe('Order buyer and fulfilment services', () => {
 
   beforeEach(() => {
     sequence = 0;
-    store = new InMemoryOrders();
+    reservations = new FakeReservations();
+    store = new InMemoryOrders(reservations);
     store.shops.set('s1', { ownerId: seller.userId, sellable: true });
     store.shops.set('s2', { ownerId: other.userId, sellable: true });
-    reservations = new FakeReservations();
     shops = {
       requireManageable: vi.fn<ShopAccess['requireManageable']>(
         async () => undefined,
@@ -117,8 +117,8 @@ describe('Order buyer and fulfilment services', () => {
       { next: () => `id-${++sequence}` },
       clock,
     );
-    buyers = new OrderBuyerService(store, reservations, clock);
-    fulfilment = new OrderFulfilmentService(store, shops, reservations, clock);
+    buyers = new OrderBuyerService(store, clock);
+    fulfilment = new OrderFulfilmentService(store, shops, clock);
   });
 
   it('lets the buyer list, read and cancel only their own orders', async () => {
@@ -281,7 +281,7 @@ describe('Order buyer and fulfilment services', () => {
     expect(store.orders.get(order.id)!.status).toBe('PLACED');
   });
 
-  it('retries a partial shipment without shipping twice', async () => {
+  it('ships every warehouse or none', async () => {
     reservations.allocate = (variantId) => (variantId === 'v1' ? 'w1' : 'w2');
     const { order, reservationId } = await place(['v1', 'v2']);
     await fulfilment.confirm(s1, order.id, { version: 0 }, seller);
@@ -299,6 +299,21 @@ describe('Order buyer and fulfilment services', () => {
       fulfilment.ship(s1, order.id, { version: 1 }, seller),
     ).rejects.toThrow('inventory is down');
     expect(store.orders.get(order.id)!.status).toBe('CONFIRMED');
+    expect(
+      reservation(reservationId).allocations.map((a) => a.shipped),
+    ).toEqual([false, false]);
+
+    const shipped = await fulfilment.ship(s1, order.id, { version: 1 }, seller);
+
+    expect(shipped.status).toBe('SHIPPED');
+    expect(reservation(reservationId).status).toBe('SHIPPED');
+  });
+
+  it('finishes an order that was left half shipped', async () => {
+    reservations.allocate = (variantId) => (variantId === 'v1' ? 'w1' : 'w2');
+    const { order, reservationId } = await place(['v1', 'v2']);
+    await fulfilment.confirm(s1, order.id, { version: 0 }, seller);
+    await reservations.ship(reservationId, 'w1');
 
     const shipped = await fulfilment.ship(s1, order.id, { version: 1 }, seller);
 
@@ -306,7 +321,6 @@ describe('Order buyer and fulfilment services', () => {
     expect(
       reservations.calls.filter((c) => c === `ship:${reservationId}:w1`),
     ).toHaveLength(1);
-    expect(reservation(reservationId).status).toBe('SHIPPED');
   });
 
   it('refuses to cancel once inventory has shipped', async () => {
@@ -378,27 +392,7 @@ describe('Order buyer and fulfilment services', () => {
     expect(store.orders.get(order.id)!.status).toBe('CONFIRMED');
   });
 
-  it('refuses a cancel when a shipment lands just before the release', async () => {
-    reservations.allocate = (variantId) => (variantId === 'v1' ? 'w1' : 'w2');
-    const { order, reservationId } = await place(['v1', 'v2']);
-    await fulfilment.confirm(s1, order.id, { version: 0 }, seller);
-    const release = reservations.release.bind(reservations);
-    reservations.release = async (id, options) => {
-      await reservations.ship(id, 'w1');
-      return release(id, options);
-    };
-
-    await expect(
-      fulfilment.cancel(s1, order.id, { version: 1, reason: 'Lỗi' }, seller),
-    ).rejects.toThrow(OrderStateError);
-    expect(store.orders.get(order.id)!.status).toBe('CONFIRMED');
-    expect(reservation(reservationId)).toMatchObject({ status: 'ALLOCATED' });
-    expect(
-      reservation(reservationId).allocations.map((a) => a.shipped),
-    ).toEqual([true, false]);
-  });
-
-  it('accepts a confirm that commits between the buyer release and the buyer write', async () => {
+  it('keeps the stock when a confirm wins the race against a cancel', async () => {
     const { order, reservationId } = await place();
     store.beforeNextRun = () =>
       store.orders.set(order.id, {
@@ -409,20 +403,21 @@ describe('Order buyer and fulfilment services', () => {
     await expect(
       buyers.cancel(order.id, { version: 0 }, buyer),
     ).rejects.toThrow(OrderVersionConflictError);
-    expect(store.orders.get(order.id)!.status).toBe('CONFIRMED');
-    expect(reservation(reservationId).status).toBe('RELEASED');
+    expect(reservation(reservationId).status).toBe('ALLOCATED');
 
-    await expect(
-      fulfilment.ship(s1, order.id, { version: 1 }, seller),
-    ).rejects.toThrow(OrderStockExpiredError);
     expect(
-      await fulfilment.cancel(
-        s1,
-        order.id,
-        { version: 1, reason: 'Hết hàng' },
-        seller,
-      ),
-    ).toMatchObject({ status: 'CANCELLED', cancelledBy: 'SELLER' });
+      await fulfilment.ship(s1, order.id, { version: 1 }, seller),
+    ).toMatchObject({ status: 'SHIPPED' });
+  });
+
+  it('does not touch the stock when the action was already applied', async () => {
+    const { order } = await place();
+    await fulfilment.confirm(s1, order.id, { version: 0 }, seller);
+    const calls = reservations.calls.length;
+
+    await fulfilment.confirm(s1, order.id, { version: 1 }, seller);
+
+    expect(reservations.calls).toHaveLength(calls);
   });
 
   it('answers a repeated action with the current order even with the old version', async () => {

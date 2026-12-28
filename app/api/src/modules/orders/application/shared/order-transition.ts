@@ -1,6 +1,6 @@
 import {
-  type InventoryReservations,
   ReservationStateError,
+  type TransactionReservations,
 } from '../../../inventory/contracts/inventory.api.js';
 import type { Order } from '../../domain/entities/order.js';
 import {
@@ -48,28 +48,27 @@ export async function transition(
   steps: {
     visible: (order: Order) => boolean;
     next: (order: Order) => Order;
-    inventory: (order: Order) => Promise<unknown>;
     recheck: (access: OrderAccessReader) => Promise<void>;
+    stock: (
+      reservations: TransactionReservations,
+      order: Order,
+    ) => Promise<unknown>;
   },
 ): Promise<OrderView> {
   const expected = orderVersion(version);
-  const current = await findVisible(unitOfWork, id, steps.visible);
-  if (current.version !== expected && !alreadyApplied(current, steps.next))
-    throw new OrderVersionConflictError();
-  const next = steps.next(current);
-  await steps.inventory(current).catch(translateExternal);
-  if (next === current) return toOrderView(current);
+  const known = orderId(id);
   return toOrderView(
     await unitOfWork.run(async (tx) => {
+      const current = await tx.orders.findById(known);
+      if (!current || !steps.visible(current)) throw new OrderNotFoundError();
+      if (current.version !== expected) {
+        if (alreadyApplied(current, steps.next)) return current;
+        throw new OrderVersionConflictError();
+      }
+      const next = steps.next(current);
+      if (next === current) return current;
       await steps.recheck(tx.access);
-      const fresh = await tx.orders.findById(current.id);
-      if (
-        fresh &&
-        fresh.version !== expected &&
-        alreadyApplied(fresh, steps.next)
-      )
-        return fresh;
-      if (fresh?.version !== expected) throw new OrderVersionConflictError();
+      await steps.stock(tx.reservations, current).catch(translateExternal);
       return tx.orders.save(next, expected);
     }),
   );
@@ -85,7 +84,7 @@ function alreadyApplied(order: Order, next: (order: Order) => Order) {
 }
 
 export async function releaseForCancel(
-  reservations: InventoryReservations,
+  reservations: TransactionReservations,
   reservationId: string,
 ): Promise<void> {
   const shipped = new OrderStateError(

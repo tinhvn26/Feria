@@ -16,6 +16,7 @@ const commonOptions = {
 } as const;
 const currentOptions = { ...commonOptions, p: 5 };
 const legacyOptions = { ...commonOptions, p: 1 };
+const noAccountSalt = '0'.repeat(32);
 const currentPattern = /^scrypt:v2:16384:8:5:([a-f0-9]{32}):([a-f0-9]{128})$/;
 const legacyPattern = /^scrypt:([a-f0-9]{32}):([a-f0-9]{128})$/;
 
@@ -40,7 +41,11 @@ export class ScryptPasswordHasher implements PasswordHasher {
     return `${currentPrefix}:${salt}:${derivedKey.toString('hex')}`;
   }
 
-  async verify(password: string, passwordHash: string): Promise<boolean> {
+  async verify(password: string, passwordHash: string | null): Promise<boolean> {
+    if (typeof password === 'string' && passwordHash === null) {
+      await deriveKey(password, noAccountSalt, currentOptions);
+      return false;
+    }
     if (
       typeof password !== 'string' ||
       typeof passwordHash !== 'string' ||

@@ -1,7 +1,12 @@
 import 'reflect-metadata';
-import { scryptSync } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { scrypt, scryptSync } from 'node:crypto';
+import { describe, expect, it, vi } from 'vitest';
 import { ScryptPasswordHasher } from './scrypt-password.hasher.js';
+
+vi.mock('node:crypto', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:crypto')>();
+  return { ...actual, scrypt: vi.fn(actual.scrypt) };
+});
 
 const salt = '0123456789abcdef0123456789abcdef';
 const password = 'A long test password!';
@@ -35,6 +40,16 @@ describe('ScryptPasswordHasher', () => {
     const hash = await hasher.hash(password);
     await expect(hasher.verify(password, hash)).resolves.toBe(true);
     await expect(hasher.verify(`${password}wrong`, hash)).resolves.toBe(false);
+  });
+
+  it('does the same work without an account as for a wrong password', async () => {
+    const hash = await hasher.hash(password);
+    vi.mocked(scrypt).mockClear();
+    await expect(hasher.verify('wrong', hash)).resolves.toBe(false);
+    await expect(hasher.verify('wrong', null)).resolves.toBe(false);
+    expect(scrypt).toHaveBeenCalledTimes(2);
+    const [wrong, missing] = vi.mocked(scrypt).mock.calls;
+    expect(missing.slice(2, 4)).toEqual(wrong.slice(2, 4));
   });
 
   it('uses a fresh random salt when hashing the same password twice', async () => {
@@ -102,7 +117,7 @@ describe('ScryptPasswordHasher', () => {
       hasher.verify(null as unknown as string, legacyHash),
     ).resolves.toBe(false);
     await expect(
-      hasher.verify(password, null as unknown as string),
+      hasher.verify(password, undefined as unknown as string),
     ).resolves.toBe(false);
   });
 });

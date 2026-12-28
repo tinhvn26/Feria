@@ -21,6 +21,8 @@ import {
 } from '../dto/users/user-profile.response.js';
 import { RefreshRequest } from '../dto/auth/refresh.request.js';
 import { AuthExceptionFilter } from '../filters/auth-exception.filter.js';
+import { TwoFactorExceptionFilter } from '../filters/two-factor-exception.filter.js';
+import { AllowWithoutTwoFactor } from '../decorators/allow-without-two-factor.decorator.js';
 import { AccessTokenGuard } from '../guards/access-token.guard.js';
 import { CurrentUserId } from '../decorators/current-user-id.decorator.js';
 import { CurrentSessionId } from '../decorators/current-session-id.decorator.js';
@@ -29,7 +31,8 @@ import { Throttle } from '@nestjs/throttler';
 
 @Controller('auth')
 @Throttle({ default: { limit: 120, ttl: 60_000 } })
-@UseFilters(AuthExceptionFilter)
+@AllowWithoutTwoFactor()
+@UseFilters(AuthExceptionFilter, TwoFactorExceptionFilter)
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
@@ -40,6 +43,7 @@ export class AuthController {
     const result = await this.authService.login({
       email: dto.email,
       password: dto.password,
+      code: dto.code,
     });
 
     return this.toAuthTokenResponse(result);

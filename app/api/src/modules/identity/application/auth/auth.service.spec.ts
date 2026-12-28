@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { User } from '../../domain/entities/user.js';
 import {
+  GuessablePasswordError,
   InvalidCredentialsError,
   InvalidRefreshTokenError,
   InvalidFullNameError,
@@ -13,6 +14,7 @@ import type { SessionRepository } from '../ports/session.repository.js';
 import type { TokenIssuer } from '../ports/token-issuer.js';
 import type { AuthUserRepository } from '../ports/user.repository.js';
 import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
+import { InvalidTwoFactorCodeError } from '../../domain/errors/two-factor.errors.js';
 import type { RegisterInput } from './register.input.js';
 import { AuthService } from './auth.service.js';
 
@@ -82,7 +84,11 @@ function setup() {
       .mockResolvedValue(true),
     findActive: vi
       .fn<SessionRepository['findActive']>()
-      .mockResolvedValue({ session, role: 'CUSTOMER' }),
+      .mockResolvedValue({
+        session,
+        role: 'CUSTOMER',
+        twoFactorEnabled: false,
+      }),
     rotateRefreshToken: vi
       .fn<SessionRepository['rotateRefreshToken']>()
       .mockResolvedValue(true),
@@ -102,7 +108,13 @@ function setup() {
     hit: vi.fn<LoginAttemptLimiter['hit']>().mockResolvedValue(0),
     clear: vi.fn<LoginAttemptLimiter['clear']>().mockResolvedValue(undefined),
   } satisfies LoginAttemptLimiter;
+  const twoFactor = {
+    checkSignIn: vi
+      .fn<(userId: string, code?: string) => Promise<void>>()
+      .mockResolvedValue(undefined),
+  };
   return {
+    twoFactor,
     service: new AuthService(
       users,
       passwords,
@@ -111,6 +123,7 @@ function setup() {
       verification,
       logger,
       attempts,
+      twoFactor,
       ids,
       clock,
     ),
@@ -156,6 +169,32 @@ describe('AuthService login attempts', () => {
   });
 });
 
+describe('AuthService two-factor sign-in', () => {
+  const input = { email: 'owner@example.com', password: 'password' };
+
+  it('checks the code after the password and before opening a session', async () => {
+    const { service, twoFactor, sessions, attempts } = setup();
+    twoFactor.checkSignIn.mockRejectedValueOnce(new InvalidTwoFactorCodeError());
+    await expect(
+      service.login({ ...input, code: '123456' }),
+    ).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
+    expect(twoFactor.checkSignIn).toHaveBeenCalledWith('user', '123456');
+    expect(sessions.createIfActive).not.toHaveBeenCalled();
+    expect(attempts.clear).not.toHaveBeenCalled();
+    await service.login({ ...input, code: '654321' });
+    expect(sessions.createIfActive).toHaveBeenCalledOnce();
+  });
+
+  it('never mentions the code to someone with the wrong password', async () => {
+    const { service, twoFactor, passwords } = setup();
+    passwords.verify.mockResolvedValue(false);
+    await expect(service.login(input)).rejects.toBeInstanceOf(
+      InvalidCredentialsError,
+    );
+    expect(twoFactor.checkSignIn).not.toHaveBeenCalled();
+  });
+});
+
 describe('AuthService session boundary', () => {
   it.each(['CUSTOMER', 'EMPLOYER', 'ADMIN'] as const)(
     'allows active %s accounts to log in without changing their role',
@@ -176,17 +215,31 @@ describe('AuthService session boundary', () => {
   );
 
   it.each(['USER', 'EMPLOYEE', 'UNKNOWN'])(
-    'rejects a legacy or unknown account role before verifying credentials: %s',
+    'rejects a legacy or unknown account role whatever the password: %s',
     async (role) => {
       const { user, users, service, passwords, sessions } = setup();
       users.findByEmail.mockResolvedValue({ ...user, role } as unknown as User);
       await expect(
         service.login({ email: user.emailNormalized, password: 'password' }),
       ).rejects.toBeInstanceOf(InvalidCredentialsError);
-      expect(passwords.verify).not.toHaveBeenCalled();
+      expect(passwords.verify).toHaveBeenCalledExactlyOnceWith(
+        'password',
+        null,
+      );
       expect(sessions.createIfActive).not.toHaveBeenCalled();
     },
   );
+
+  it('spends a password check on an unknown email too, so timing does not reveal accounts', async () => {
+    const { service, users, passwords, sessions } = setup();
+    users.findByEmail.mockResolvedValue(null);
+    await expect(
+      service.login({ email: 'nobody@example.com', password: 'password' }),
+    ).rejects.toBeInstanceOf(InvalidCredentialsError);
+    expect(passwords.verify).toHaveBeenCalledExactlyOnceWith('password', null);
+    expect(sessions.createIfActive).not.toHaveBeenCalled();
+  });
+
   it('persists only a refresh hash with the verified credential version at login', async () => {
     const { service, sessions, users, result, now } = setup();
     await expect(
@@ -225,7 +278,7 @@ describe('AuthService session boundary', () => {
     await expect(
       service.login({ email: user.emailNormalized, password: 'password' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
-    expect(passwords.verify).not.toHaveBeenCalled();
+    expect(passwords.verify).toHaveBeenCalledExactlyOnceWith('password', null);
     users.findByEmail.mockResolvedValue(user);
     passwords.verify.mockResolvedValue(false);
     await expect(
@@ -391,6 +444,19 @@ describe('AuthService registration boundary', () => {
         message: expected.message,
       });
       expect(users.findByEmail).not.toHaveBeenCalled();
+      expect(passwords.hash).not.toHaveBeenCalled();
+      expect(users.create).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(['12345678', 'Password123!', 'NEW@example.com'])(
+    'refuses a password that is easy to guess: %s',
+    async (password) => {
+      const { service, users, passwords } = setup();
+      users.findByEmail.mockResolvedValue(null);
+      await expect(
+        service.register({ ...input, email: 'new@example.com', password }),
+      ).rejects.toBeInstanceOf(GuessablePasswordError);
       expect(passwords.hash).not.toHaveBeenCalled();
       expect(users.create).not.toHaveBeenCalled();
     },

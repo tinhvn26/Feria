@@ -8,8 +8,10 @@ import {
   isValidPhoneNumber,
 } from '../../domain/policies/user-input.policy.js';
 import { isValidAvatarUrl } from '../../domain/policies/profile-input.policy.js';
+import { isGuessablePassword } from '../../domain/policies/password-strength.policy.js';
 import {
   EmailAlreadyExistsError,
+  GuessablePasswordError,
   InvalidCredentialsError,
   InvalidFullNameError,
   InvalidRefreshTokenError,
@@ -23,6 +25,7 @@ import type { AuthUserRepository } from '../ports/user.repository.js';
 import type { EmailVerificationRequester } from '../ports/email-verification-requester.js';
 import type { IdentityLogger } from '../ports/identity-logger.js';
 import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
+import type { TwoFactorService } from '../two-factor/two-factor.service.js';
 import {
   toUserProfileResult,
   type UserProfileResult,
@@ -43,6 +46,7 @@ export class AuthService {
     private readonly verification: EmailVerificationRequester,
     private readonly logger: IdentityLogger,
     private readonly loginAttempts: LoginAttemptLimiter,
+    private readonly twoFactor: Pick<TwoFactorService, 'checkSignIn'>,
     private readonly ids: { next(): string },
     private readonly clock: { now(): Date },
   ) {}
@@ -57,18 +61,17 @@ export class AuthService {
     if (waitSeconds > 0) throw new TooManyLoginAttemptsError(waitSeconds);
     const user = await this.userRepository.findByEmail(email);
 
-    if (!user || !isUserActive(user) || !isUserRole(user.role)) {
-      throw new InvalidCredentialsError();
-    }
+    const canSignIn = user !== null && isUserActive(user) && isUserRole(user.role);
 
     const isValid = await this.passwordHasher.verify(
       input.password,
-      user.passwordHash,
+      canSignIn ? user.passwordHash : null,
     );
 
-    if (!isValid) {
+    if (!canSignIn || !isValid) {
       throw new InvalidCredentialsError();
     }
+    await this.twoFactor.checkSignIn(user.id, input.code);
 
     const now = this.clock.now();
     const sessionId = this.ids.next();
@@ -109,6 +112,9 @@ export class AuthService {
       throw new InvalidRegistrationInputError(
         'Mật khẩu phải có từ 8 đến 128 ký tự',
       );
+    }
+    if (isGuessablePassword(input.password, emailNormalized)) {
+      throw new GuessablePasswordError();
     }
     if (input.avatarUrl !== undefined && !isValidAvatarUrl(input.avatarUrl)) {
       throw new InvalidRegistrationInputError(

@@ -1,15 +1,24 @@
 import 'reflect-metadata';
-import { UnauthorizedException } from '@nestjs/common';
+import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import type { ExecutionContext } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
 import { describe, expect, it, vi } from 'vitest';
 import type {
   TokenIssuer,
   TokenSubject,
 } from '../../../application/ports/token-issuer.js';
 import type { SessionRepository } from '../../../application/ports/session.repository.js';
+import { AllowWithoutTwoFactor } from '../decorators/allow-without-two-factor.decorator.js';
 import { AccessTokenGuard } from './access-token.guard.js';
 
-function setup(authorization?: string | string[]) {
+class ShopRoutes {}
+@AllowWithoutTwoFactor()
+class OwnAccountRoutes {}
+
+function setup(
+  authorization?: string | string[],
+  { adminTwoFactorRequired = true, routes = ShopRoutes } = {},
+) {
   const verifyAccessToken =
     vi.fn<(token: string) => Promise<TokenSubject | null>>();
   const findActive = vi.fn<SessionRepository['findActive']>();
@@ -34,10 +43,19 @@ function setup(authorization?: string | string[]) {
   } = { headers: { authorization } };
   const context = {
     switchToHttp: () => ({ getRequest: () => request }),
+    getHandler: () => () => undefined,
+    getClass: () => routes,
   } as unknown as ExecutionContext;
 
   return {
-    guard: new AccessTokenGuard(issuer, sessions),
+    guard: new AccessTokenGuard(
+      issuer,
+      sessions,
+      { adminTwoFactorRequired } as ConstructorParameters<
+        typeof AccessTokenGuard
+      >[2],
+      new Reflector(),
+    ),
     context,
     request,
     verifyAccessToken,
@@ -85,6 +103,7 @@ describe('AccessTokenGuard', () => {
     });
     findActive.mockResolvedValue({
       role: 'ADMIN',
+      twoFactorEnabled: true,
       session: {
         id: 'current-session',
         userId: 'authenticated-user',
@@ -107,6 +126,46 @@ describe('AccessTokenGuard', () => {
       'authenticated-user',
       expect.any(Date),
     );
+  });
+
+  it.each([
+    ['an admin without two-factor sign-in', 'ADMIN', false, {}, false],
+    ['an admin with it', 'ADMIN', true, {}, true],
+    ['an admin without it on their own account', 'ADMIN', false, { routes: OwnAccountRoutes }, true],
+    ['an admin without it where it is optional', 'ADMIN', false, { adminTwoFactorRequired: false }, true],
+    ['a customer', 'CUSTOMER', false, {}, true],
+  ] as const)('decides on %s', async (_who, role, twoFactorEnabled, options, allowed) => {
+    const { guard, context, request, verifyAccessToken, findActive } = setup(
+      'Bearer valid-token',
+      options,
+    );
+    verifyAccessToken.mockResolvedValue({ userId: 'user', sessionId: 'session' });
+    findActive.mockResolvedValue({
+      role,
+      twoFactorEnabled,
+      session: {
+        id: 'session',
+        userId: 'user',
+        authVersion: 0,
+        refreshTokenHash: 'hash',
+        createdAt: new Date(),
+        lastUsedAt: new Date(),
+        expiresAt: new Date(Date.now() + 60000),
+        revokedAt: null,
+      },
+    });
+    if (allowed) {
+      await expect(guard.canActivate(context)).resolves.toBe(true);
+      expect(request.role).toBe(role);
+      return;
+    }
+    const refusal = await guard.canActivate(context).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(ForbiddenException);
+    expect((refusal as ForbiddenException).getResponse()).toMatchObject({
+      statusCode: 403,
+      code: 'TWO_FACTOR_SETUP_REQUIRED',
+    });
+    expect(request.role).toBeUndefined();
   });
 
   it('rejects valid JWTs when the live session or account is invalid', async () => {

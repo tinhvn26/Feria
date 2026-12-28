@@ -37,14 +37,26 @@ export class PrismaSessionRepository implements SessionRepository {
         expiresAt: { gt: now },
         user: { status: 'ACTIVE', deletedAt: null },
       },
-      include: { user: { select: { authVersion: true, role: true } } },
+      include: {
+        user: {
+          select: {
+            authVersion: true,
+            role: true,
+            twoFactor: { select: { enabledAt: true } },
+          },
+        },
+      },
     });
     if (!result || result.authVersion !== result.user.authVersion) {
       return null;
     }
     const { user, ...session } = result;
     if (!isUserRole(user.role)) return null;
-    return { session, role: user.role };
+    return {
+      session,
+      role: user.role,
+      twoFactorEnabled: Boolean(user.twoFactor?.enabledAt),
+    };
   }
 
   async rotateRefreshToken(sessionId: string, userId: string, expectedHash: string, newHash: string, now: Date): Promise<boolean> {

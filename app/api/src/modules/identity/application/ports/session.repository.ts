@@ -16,6 +16,7 @@ export interface AuthSession {
 export interface ActiveSession {
   session: AuthSession;
   role: UserRole;
+  twoFactorEnabled: boolean;
 }
 
 export interface SessionRepository {

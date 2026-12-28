@@ -49,6 +49,8 @@ export interface Order {
   cancelledAt: Date | null;
 }
 
+export const MAX_ORDER_AMOUNT = 2_147_483_647;
+
 export function placeOrder(input: {
   id: string;
   checkoutId: string;
@@ -63,13 +65,19 @@ export function placeOrder(input: {
   const { now, ...rest } = input;
   if (rest.lines.length === 0)
     throw new OrderValidationError('Đơn hàng phải có ít nhất một dòng');
+  const subtotalAmount = rest.lines.reduce(
+    (sum, line) => sum + line.lineTotalAmount,
+    0,
+  );
+  // Amounts are stored as 32-bit integers.
+  if (subtotalAmount > MAX_ORDER_AMOUNT)
+    throw new OrderValidationError(
+      'Tổng tiền đơn hàng vượt quá mức cho phép; hãy chia thành nhiều đơn',
+    );
   return {
     ...rest,
     status: 'PLACED',
-    subtotalAmount: rest.lines.reduce(
-      (sum, line) => sum + line.lineTotalAmount,
-      0,
-    ),
+    subtotalAmount,
     currency: 'VND',
     cancelReason: null,
     cancelledBy: null,

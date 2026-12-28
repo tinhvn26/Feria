@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { OrderStateError } from '../errors/order.errors.js';
+import { OrderStateError, OrderValidationError } from '../errors/order.errors.js';
 import {
   cancelOrder,
   confirmOrder,
   deliverOrder,
+  MAX_ORDER_AMOUNT,
   placeOrder,
   shipOrder,
   type OrderLine,
@@ -50,6 +51,32 @@ describe('order entity', () => {
     expect(order.shippedAt).toBeNull();
     expect(order.deliveredAt).toBeNull();
     expect(order.cancelledAt).toBeNull();
+  });
+
+  it('rejects a total the database cannot store', () => {
+    const place = (lines: OrderLine[]) =>
+      placeOrder({
+        id: 'o1',
+        checkoutId: 'c1',
+        buyerId: 'b1',
+        shopId: 's1',
+        reservationId: 'r1',
+        lines,
+        shippingAddress: {
+          recipientName: 'An',
+          phoneNumber: '0912345678',
+          addressLine: '1 Le Loi',
+        },
+        note: null,
+        now,
+      });
+    expect(place([line(1, MAX_ORDER_AMOUNT)]).subtotalAmount).toBe(
+      MAX_ORDER_AMOUNT,
+    );
+    expect(() => place([line(1, MAX_ORDER_AMOUNT), line(1, 1)])).toThrow(
+      OrderValidationError,
+    );
+    expect(() => place([line(999, 2_200_000)])).toThrow(OrderValidationError);
   });
 
   it('walks the happy path', () => {

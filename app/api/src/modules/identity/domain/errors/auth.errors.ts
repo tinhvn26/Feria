@@ -38,6 +38,16 @@ export class EmailAlreadyExistsError extends Error {
   }
 }
 
+export class GuessablePasswordError extends Error {
+  readonly code = 'WEAK_PASSWORD';
+  constructor() {
+    super(
+      'Mật khẩu này quá dễ đoán. Đừng dùng mật khẩu phổ biến, toàn số hoặc giống email',
+    );
+    this.name = 'GuessablePasswordError';
+  }
+}
+
 export class InvalidRegistrationInputError extends Error {
   readonly code = 'INVALID_REGISTRATION_INPUT';
   constructor(message: string) {

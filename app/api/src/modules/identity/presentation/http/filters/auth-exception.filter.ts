@@ -3,6 +3,7 @@ import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import {
   EmailAlreadyExistsError,
+  GuessablePasswordError,
   InvalidCredentialsError,
   InvalidFullNameError,
   InvalidRefreshTokenError,
@@ -15,6 +16,7 @@ type AuthApplicationError =
   | InvalidRefreshTokenError
   | InvalidFullNameError
   | InvalidRegistrationInputError
+  | GuessablePasswordError
   | TooManyLoginAttemptsError
   | EmailAlreadyExistsError;
 
@@ -23,6 +25,7 @@ type AuthApplicationError =
   InvalidRefreshTokenError,
   InvalidFullNameError,
   InvalidRegistrationInputError,
+  GuessablePasswordError,
   TooManyLoginAttemptsError,
   EmailAlreadyExistsError,
 )
@@ -48,6 +51,7 @@ export class AuthExceptionFilter implements ExceptionFilter<AuthApplicationError
       );
     } else if (
       exception instanceof InvalidFullNameError ||
+      exception instanceof GuessablePasswordError ||
       exception instanceof InvalidRegistrationInputError
     ) {
       statusCode = HttpStatus.BAD_REQUEST;

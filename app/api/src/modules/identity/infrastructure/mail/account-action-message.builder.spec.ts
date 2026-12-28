@@ -2,20 +2,20 @@ import { describe, expect, it } from 'vitest';
 import { PlainTextAccountActionMessageBuilder } from './account-action-message.builder.js';
 
 describe('PlainTextAccountActionMessageBuilder', () => {
-  it('preserves leading zeros in an OTP and renders the reset instructions without a frontend link', () => {
+  it('renders the reset code and its instructions without a frontend link', () => {
     const builder = new PlainTextAccountActionMessageBuilder(
       'https://marketplace.example/',
     );
 
     const message = builder.build({
       purpose: 'RESET_PASSWORD',
-      token: '012345',
+      token: 'K7QM4TXP',
       expiresInMinutes: 15,
     });
 
     expect(message).toEqual({
       subject: 'Đặt lại mật khẩu Marketplace',
-      text: 'Đặt lại mật khẩu của bạn:\nOTP: 012345\nNhập mã gồm 6 chữ số này trong Marketplace để đặt mật khẩu mới.\n\nYêu cầu này hết hạn sau 15 phút. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.',
+      text: 'Đặt lại mật khẩu của bạn:\nOTP: K7QM4TXP\nNhập mã gồm 8 ký tự này trong Marketplace để đặt mật khẩu mới.\n\nYêu cầu này hết hạn sau 15 phút. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.',
     });
   });
 

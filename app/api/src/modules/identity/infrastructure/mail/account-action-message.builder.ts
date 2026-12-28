@@ -27,7 +27,7 @@ export class PlainTextAccountActionMessageBuilder implements AccountActionMessag
     }[purpose];
     const destination =
       purpose === 'RESET_PASSWORD'
-        ? `OTP: ${token}\nNhập mã gồm 6 chữ số này trong Marketplace để đặt mật khẩu mới.`
+        ? `OTP: ${token}\nNhập mã gồm 8 ký tự này trong Marketplace để đặt mật khẩu mới.`
         : this.publicAppUrl
           ? `${this.publicAppUrl.replace(/\/+$/, '')}/${details.path}?token=${encodeURIComponent(token)}`
           : `Mã xác nhận: ${token}`;

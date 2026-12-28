@@ -13,6 +13,7 @@ import {
   ChangeEmailRequest,
   ResetPasswordRequest,
 } from '../dto/account-actions/account-action.request.js';
+import { AllowWithoutTwoFactor } from '../decorators/allow-without-two-factor.decorator.js';
 import { CurrentUserId } from '../decorators/current-user-id.decorator.js';
 import { AccessTokenGuard } from '../guards/access-token.guard.js';
 import { AccountActionsExceptionFilter } from '../filters/account-actions-exception.filter.js';
@@ -23,6 +24,7 @@ const ACCEPTED_MESSAGE =
 
 @Controller()
 @Throttle({ default: { limit: 5, ttl: 15 * 60_000 } })
+@AllowWithoutTwoFactor()
 @UseFilters(AccountActionsExceptionFilter)
 export class AccountActionsController {
   constructor(private readonly actions: AccountActionsService) {}

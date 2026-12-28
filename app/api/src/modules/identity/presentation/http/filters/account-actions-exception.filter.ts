@@ -1,8 +1,14 @@
 import { Catch, HttpStatus } from '@nestjs/common';
 import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
-import { EmailAlreadyExistsError } from '../../../domain/errors/auth.errors.js';
-import { UserUnavailableError } from '../../../domain/errors/users.errors.js';
+import {
+  EmailAlreadyExistsError,
+  GuessablePasswordError,
+} from '../../../domain/errors/auth.errors.js';
+import {
+  TooManyPasswordAttemptsError,
+  UserUnavailableError,
+} from '../../../domain/errors/users.errors.js';
 import {
   EmailChangeTooSoonError,
   IncorrectAccountPasswordError,
@@ -17,6 +23,8 @@ type AccountActionsError =
   | InvalidEmailChangeError
   | EmailChangeTooSoonError
   | InvalidAccountPasswordError
+  | GuessablePasswordError
+  | TooManyPasswordAttemptsError
   | UserUnavailableError
   | EmailAlreadyExistsError;
 
@@ -26,6 +34,8 @@ type AccountActionsError =
   InvalidEmailChangeError,
   EmailChangeTooSoonError,
   InvalidAccountPasswordError,
+  GuessablePasswordError,
+  TooManyPasswordAttemptsError,
   UserUnavailableError,
   EmailAlreadyExistsError,
 )
@@ -40,6 +50,14 @@ export class AccountActionsExceptionFilter implements ExceptionFilter<AccountAct
     if (exception instanceof EmailAlreadyExistsError) {
       statusCode = HttpStatus.CONFLICT;
       error = 'Conflict';
+    } else if (exception instanceof TooManyPasswordAttemptsError) {
+      statusCode = HttpStatus.TOO_MANY_REQUESTS;
+      error = 'Too Many Requests';
+      httpAdapter.setHeader(
+        response,
+        'Retry-After',
+        String(exception.retryAfterSeconds),
+      );
     } else if (exception instanceof EmailChangeTooSoonError) {
       statusCode = HttpStatus.TOO_MANY_REQUESTS;
       error = 'Too Many Requests';

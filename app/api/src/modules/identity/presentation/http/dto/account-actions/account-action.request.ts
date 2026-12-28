@@ -6,6 +6,7 @@ import {
   MaxLength,
   MinLength,
 } from 'class-validator';
+import { PASSWORD_RESET_CODE_PATTERN } from '../../../../domain/policies/account-action.policy.js';
 
 export class AccountEmailRequest {
   @Transform(({ value }) => (typeof value === 'string' ? value.trim() : value))
@@ -22,7 +23,9 @@ export class AccountActionTokenRequest {
 
 export class ResetPasswordRequest extends AccountEmailRequest {
   @IsString({ message: 'otp phải là chuỗi ký tự' })
-  @Matches(/^[0-9]{6}$/, { message: 'otp phải gồm đúng 6 chữ số từ 0 đến 9' })
+  @Matches(PASSWORD_RESET_CODE_PATTERN, {
+    message: 'otp phải là mã gồm đúng 8 ký tự trong email',
+  })
   otp!: string;
 
   @IsString({ message: 'newPassword phải là chuỗi ký tự' })

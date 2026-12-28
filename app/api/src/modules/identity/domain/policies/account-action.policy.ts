@@ -2,6 +2,9 @@ import type { AccountActionPurpose } from '../types/account-action-purpose.type.
 
 export const ACCOUNT_ACTION_COOLDOWN_MS = 60_000;
 export const PASSWORD_RESET_MAX_ATTEMPTS = 5;
+export const PASSWORD_RESET_CODE_LENGTH = 8;
+/** Upper or lower case, since people type it by hand. */
+export const PASSWORD_RESET_CODE_PATTERN = /^[2-9A-HJKMNP-Z]{8}$/i;
 export const EMAIL_CHANGE_NOTICE_LIFETIME_MS = 24 * 60 * 60_000;
 
 export interface AccountActionUserState {

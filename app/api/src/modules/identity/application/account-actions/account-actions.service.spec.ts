@@ -1,9 +1,14 @@
 import { createHash, createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
 import type { User } from '../../domain/entities/user.js';
-import { EmailAlreadyExistsError } from '../../domain/errors/auth.errors.js';
+import {
+  EmailAlreadyExistsError,
+  GuessablePasswordError,
+} from '../../domain/errors/auth.errors.js';
+import { TooManyPasswordAttemptsError } from '../../domain/errors/users.errors.js';
 import type { UserReader } from '../ports/user.repository.js';
 import type { AccountActionMessageBuilder } from '../ports/account-action-message-builder.js';
+import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
 import {
   EmailChangeTooSoonError,
   IncorrectAccountPasswordError,
@@ -14,7 +19,7 @@ import {
 import { AccountActionsService } from './account-actions.service.js';
 
 const resetOtpSecret = 'test-reset-otp-secret-at-least-32-bytes';
-const otp = '012345';
+const otp = 'K7QM4TXP';
 
 function challenge(email = 'user@example.com', id = 'action-1') {
   return {
@@ -76,14 +81,28 @@ function fixture(overrides: Partial<User> = {}) {
       .fn<AccountActionMessageBuilder['emailChangeNotice']>()
       .mockReturnValue({ subject: 'Notice subject', text: 'Notice' }),
   } satisfies AccountActionMessageBuilder;
+  const attempts = {
+    hit: vi.fn<LoginAttemptLimiter['hit']>().mockResolvedValue(0),
+    clear: vi.fn<LoginAttemptLimiter['clear']>().mockResolvedValue(undefined),
+  } satisfies LoginAttemptLimiter;
   const service = new AccountActionsService(
     users,
     passwords,
     actions,
     { resetOtpSecret },
     messages,
+    attempts,
   );
-  return { user, users, passwords, actions, messages, message, service };
+  return {
+    user,
+    users,
+    passwords,
+    actions,
+    messages,
+    message,
+    attempts,
+    service,
+  };
 }
 
 describe('AccountActionsService', () => {
@@ -95,7 +114,8 @@ describe('AccountActionsService', () => {
     expect(users.findByEmail).toHaveBeenCalledWith('user@example.com');
     const input = actions.queue.mock.calls[0][0];
     const sentOtp = messages.build.mock.calls[0][0].token;
-    expect(sentOtp).toMatch(/^[0-9]{6}$/);
+    // 31^8 codes: too many to guess, even with a new code every minute.
+    expect(sentOtp).toMatch(/^[2-9A-HJKMNP-Z]{8}$/);
     expect(messages.build).toHaveBeenCalledOnce();
     expect(messages.build).toHaveBeenCalledWith({
       purpose: 'RESET_PASSWORD',
@@ -174,12 +194,14 @@ describe('AccountActionsService', () => {
 
   it.each([
     '',
-    '12345',
-    '1234567',
-    'abcdef',
-    ' 123456',
-    '123456 ',
-    '１２３４５６',
+    '012345',
+    'K7QM4TX',
+    'K7QM4TXP9',
+    'K7QM4TX0',
+    'K7QM4TXI',
+    ' K7QM4TXP',
+    'K7QM4TXP ',
+    'Ｋ7QM4TXP',
   ])(
     'rejects malformed OTP %j without claiming an attempt',
     async (invalid) => {
@@ -197,6 +219,14 @@ describe('AccountActionsService', () => {
     await expect(
       service.resetPassword('user@example.com', otp, 'short'),
     ).rejects.toBeInstanceOf(InvalidAccountPasswordError);
+    expect(actions.claimPasswordResetAttempt).not.toHaveBeenCalled();
+  });
+
+  it('does not spend an OTP attempt on a password that is easy to guess', async () => {
+    const { service, actions } = fixture();
+    await expect(
+      service.resetPassword('user@example.com', otp, 'Password123'),
+    ).rejects.toBeInstanceOf(GuessablePasswordError);
     expect(actions.claimPasswordResetAttempt).not.toHaveBeenCalled();
   });
 
@@ -218,9 +248,13 @@ describe('AccountActionsService', () => {
     expect(actions.resetPassword).not.toHaveBeenCalled();
   });
 
-  it('accepts a leading-zero code, normalizes its email and sends only hashes to reset', async () => {
+  it('accepts a code typed in lower case, normalizes its email and sends only hashes to reset', async () => {
     const { service, actions, passwords } = fixture();
-    await service.resetPassword(' USER@EXAMPLE.COM ', otp, 'new-password');
+    await service.resetPassword(
+      ' USER@EXAMPLE.COM ',
+      otp.toLowerCase(),
+      'new-password',
+    );
     expect(actions.claimPasswordResetAttempt).toHaveBeenCalledWith(
       'user@example.com',
       expect.any(Date),
@@ -236,7 +270,7 @@ describe('AccountActionsService', () => {
   it('spends an attempt but does not hash the password for an incorrect code', async () => {
     const { service, actions, passwords } = fixture();
     await expect(
-      service.resetPassword('user@example.com', '999999', 'new-password'),
+      service.resetPassword('user@example.com', 'ZZZZZZZZ', 'new-password'),
     ).rejects.toBeInstanceOf(InvalidAccountActionError);
     expect(actions.claimPasswordResetAttempt).toHaveBeenCalledTimes(1);
     expect(passwords.hash).not.toHaveBeenCalled();
@@ -278,6 +312,17 @@ describe('AccountActionsService', () => {
       service.requestEmailChange('user-1', 'next@example.com', 'wrong'),
     ).rejects.toBeInstanceOf(IncorrectAccountPasswordError);
     expect(users.findByEmail).not.toHaveBeenCalled();
+    expect(actions.queue).not.toHaveBeenCalled();
+  });
+
+  it('stops checking the current password after too many wrong guesses', async () => {
+    const { service, attempts, passwords, actions } = fixture();
+    attempts.hit.mockResolvedValue(300);
+    await expect(
+      service.requestEmailChange('user-1', 'next@example.com', 'password'),
+    ).rejects.toEqual(new TooManyPasswordAttemptsError(300));
+    expect(attempts.hit).toHaveBeenCalledWith('user-1', 10, 900_000);
+    expect(passwords.verify).not.toHaveBeenCalled();
     expect(actions.queue).not.toHaveBeenCalled();
   });
 

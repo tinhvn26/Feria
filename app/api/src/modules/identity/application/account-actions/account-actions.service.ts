@@ -2,7 +2,6 @@ import {
   createHash,
   createHmac,
   randomBytes,
-  randomInt,
   randomUUID,
   timingSafeEqual,
 } from 'node:crypto';
@@ -11,18 +10,27 @@ import { isUserActive } from '../../domain/entities/user.js';
 import {
   accountActionLifetimeMinutes,
   EMAIL_CHANGE_NOTICE_LIFETIME_MS,
+  PASSWORD_RESET_CODE_LENGTH,
+  PASSWORD_RESET_CODE_PATTERN,
 } from '../../domain/policies/account-action.policy.js';
 import {
   isValidEmail,
   isValidPassword,
 } from '../../domain/policies/user-input.policy.js';
-import { EmailAlreadyExistsError } from '../../domain/errors/auth.errors.js';
+import { isGuessablePassword } from '../../domain/policies/password-strength.policy.js';
+import {
+  EmailAlreadyExistsError,
+  GuessablePasswordError,
+} from '../../domain/errors/auth.errors.js';
 import { UserUnavailableError } from '../../domain/errors/users.errors.js';
 import type {
   AccountActionPurpose,
   AccountActionRepository,
 } from '../ports/account-action.repository.js';
+import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
+import { verifyCurrentPassword } from '../shared/current-password.js';
+import { randomReadableCode } from '../shared/readable-code.js';
 import type { AccountActionMessageBuilder } from '../ports/account-action-message-builder.js';
 import type { UserReader } from '../ports/user.repository.js';
 import {
@@ -44,6 +52,7 @@ export class AccountActionsService {
     private readonly actions: AccountActionRepository,
     private readonly options: AccountActionsOptions,
     private readonly messages: AccountActionMessageBuilder,
+    private readonly passwordAttempts: LoginAttemptLimiter,
   ) {
     if (Buffer.byteLength(options.resetOtpSecret.trim(), 'utf8') < 32) {
       throw new Error(
@@ -69,17 +78,20 @@ export class AccountActionsService {
   }
 
   async resetPassword(email: string, otp: string, newPassword: string): Promise<void> {
-    if (typeof otp !== 'string' || !/^[0-9]{6}$/.test(otp)) {
+    if (typeof otp !== 'string' || !PASSWORD_RESET_CODE_PATTERN.test(otp)) {
       throw new InvalidAccountActionError();
     }
     if (!isValidPassword(newPassword)) {
       throw new InvalidAccountPasswordError();
     }
     const emailNormalized = this.normalizeEmail(email);
+    if (isGuessablePassword(newPassword, emailNormalized)) {
+      throw new GuessablePasswordError();
+    }
     const challenge = await this.actions.claimPasswordResetAttempt(emailNormalized, new Date());
     if (!challenge) throw new InvalidAccountActionError();
     const expectedHash = Buffer.from(challenge.tokenHash, 'hex');
-    const suppliedHash = Buffer.from(this.hashResetOtp(challenge.id, emailNormalized, otp), 'hex');
+    const suppliedHash = Buffer.from(this.hashResetOtp(challenge.id, emailNormalized, otp.toUpperCase()), 'hex');
     if (
       expectedHash.length !== suppliedHash.length ||
       !timingSafeEqual(expectedHash, suppliedHash)
@@ -93,7 +105,14 @@ export class AccountActionsService {
   async requestEmailChange(userId: string, newEmail: string, currentPassword: string): Promise<void> {
     const user = await this.users.findById(userId);
     if (!this.isAvailable(user)) throw new UserUnavailableError();
-    if (!(await this.passwords.verify(currentPassword, user.passwordHash))) {
+    if (
+      !(await verifyCurrentPassword(
+        this.passwords,
+        this.passwordAttempts,
+        user,
+        currentPassword,
+      ))
+    ) {
       throw new IncorrectAccountPasswordError();
     }
 
@@ -120,7 +139,7 @@ export class AccountActionsService {
     const id = randomUUID();
     const token =
       purpose === 'RESET_PASSWORD'
-        ? randomInt(0, 1_000_000).toString().padStart(6, '0')
+        ? randomReadableCode(PASSWORD_RESET_CODE_LENGTH)
         : randomBytes(32).toString('base64url');
     const now = new Date();
     const expiryMinutes = accountActionLifetimeMinutes(purpose);

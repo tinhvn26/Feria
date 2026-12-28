@@ -4,11 +4,11 @@ import type {
   CatalogQuoteLine,
 } from '../../../catalog/contracts/catalog-pricing.api.js';
 import {
+  InventoryNotFoundError,
   type InventoryReservations,
   ReservationStateError,
 } from '../../../inventory/contracts/inventory.api.js';
 import {
-  cancelOrder,
   placeOrder,
   type Order,
   type ShippingAddress,
@@ -57,10 +57,7 @@ export class OrderCheckoutService {
     private readonly clock: { now(): Date },
   ) {}
 
-  async place(
-    input: PlaceOrderInput,
-    actor: OrderActor,
-  ): Promise<PlaceOrderResult> {
+  async place(input: PlaceOrderInput, actor: OrderActor): Promise<PlaceOrderResult> {
     const key = idempotencyKey(input.idempotencyKey);
     const lines = checkoutLines(input.lines);
     const address = shippingAddress(input.shippingAddress);
@@ -89,7 +86,7 @@ export class OrderCheckoutService {
     };
     const held: string[] = [];
     const orders: Order[] = [];
-    let winner: Checkout | null;
+    let saved: Checkout;
     try {
       for (const [shopId, quoted] of groups) {
         const id = this.ids.next();
@@ -135,72 +132,62 @@ export class OrderCheckoutService {
           expectedProductVersion: line.productVersion,
         })),
       });
-      winner = await this.unitOfWork.run(async (tx) => {
+      saved = await this.unitOfWork.run(async (tx) => {
         if (!(await tx.access.isActiveAccount(actor)))
           throw new OrderAccessDeniedError();
         const raced = await tx.orders.findCheckout(actor.userId, key);
-        if (!raced) await tx.orders.insertCheckout(checkout, orders);
-        return raced;
+        if (raced) return raced;
+        await tx.orders.insertCheckout(checkout, orders);
+        for (const order of orders)
+          await tx.reservations.confirm(order.reservationId).catch(outOfStock);
+        await tx.cart.remove(
+          actor.userId,
+          lines.map((line) => line.variantId),
+        );
+        return { checkout, orders };
       });
     } catch (error) {
-      await this.releaseAll(held);
-      const raced = await this.unitOfWork
-        .read((tx) => tx.orders.findCheckout(actor.userId, key))
-        .catch(() => null);
-      if (raced) return replay(raced, requestHash);
-      translateExternal(error);
+      const found = await this.unitOfWork
+        .run(async (tx) => {
+          const checkout = await tx.orders.findCheckout(actor.userId, key);
+          if (!checkout)
+            for (const id of held)
+              await tx.reservations.release(id).catch(ignoreGone);
+          return checkout;
+        })
+        .catch(() => undefined);
+      if (!found) translateExternal(error);
+      saved = found;
     }
 
-    if (winner) {
+    if (saved.checkout.id !== checkout.id) {
       await this.releaseAll(held);
-      return replay(winner, requestHash);
-    }
-
-    try {
-      for (const order of orders)
-        await this.reservations.confirm(order.reservationId);
-    } catch {
-      await this.cancelAll(orders);
-      throw new OrderOutOfStockError();
+      return replay(saved, requestHash);
     }
     return {
       created: true,
       checkoutId: checkout.id,
-      orders: orders.map(toOrderView),
+      orders: saved.orders.map(toOrderView),
     };
   }
 
-  private async cancelAll(orders: Order[]) {
-    for (const order of orders) {
-      if (!(await this.release(order.reservationId))) continue;
-      await this.unitOfWork
-        .run((tx) =>
-          tx.orders.save(
-            cancelOrder(
-              order,
-              'SYSTEM',
-              'Không giữ được hàng',
-              this.clock.now(),
-            ),
-            order.version,
-          ),
-        )
-        .catch(() => undefined);
-    }
-  }
-
   private async releaseAll(reservationIds: string[]) {
-    for (const id of reservationIds) await this.release(id);
+    for (const id of reservationIds)
+      await this.reservations.release(id).catch(() => undefined);
   }
+}
 
-  private async release(reservationId: string): Promise<boolean> {
-    try {
-      await this.reservations.release(reservationId);
-      return true;
-    } catch (error) {
-      return error instanceof ReservationStateError;
-    }
-  }
+function ignoreGone(error: unknown): void {
+  if (
+    !(error instanceof ReservationStateError) &&
+    !(error instanceof InventoryNotFoundError)
+  )
+    throw error;
+}
+
+function outOfStock(error: unknown): never {
+  ignoreGone(error);
+  throw new OrderOutOfStockError();
 }
 
 function replay(existing: Checkout, requestHash: string): PlaceOrderResult {

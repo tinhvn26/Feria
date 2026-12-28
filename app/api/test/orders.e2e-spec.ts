@@ -95,7 +95,7 @@ describe('Orders', () => {
   }
 
   beforeAll(async () => {
-    mediaDirectory = await mkdtemp(join(tmpdir(), 'marketplate-orders-e2e-'));
+    mediaDirectory = await mkdtemp(join(tmpdir(), 'marketplace-orders-e2e-'));
     vi.stubEnv('MEDIA_STORAGE_PATH', mediaDirectory);
     context = await createIdentityTestApp([OrdersModule, InventoryHttpModule]);
   });
@@ -213,6 +213,33 @@ describe('Orders', () => {
     expect(await shopStock()).toMatchObject({ onHand: 10, reserved: 2 });
     const list = await get('/orders', buyer).expect(200);
     expect(list.body).toMatchObject({ total: 2, page: 1, limit: 20 });
+  });
+
+  it('takes the ordered lines out of the cart, unless nothing was ordered', async () => {
+    const { id: userId } = await context.prisma.user.findUniqueOrThrow({
+      where: { emailNormalized: 'ord-buyer@example.com' },
+    });
+    await context.prisma.cartItem.createMany({
+      data: [shopVariant, platformVariant].map((variantId) => ({
+        userId,
+        variantId,
+        quantity: 2,
+        addedUnitPriceAmount: 1000,
+      })),
+    });
+    const inCart = async () =>
+      (await context.prisma.cartItem.findMany()).map((item) => item.variantId);
+    const order = (key: string, quantity: number) =>
+      post(
+        '/orders',
+        buyer,
+        checkout(key, [{ variantId: shopVariant, quantity }]),
+      );
+
+    await order('cart-key-1', 99).expect(409);
+    expect(await inCart()).toHaveLength(2);
+    await order('cart-key-2', 2).expect(201);
+    expect(await inCart()).toEqual([platformVariant]);
   });
 
   it('validates the checkout body', async () => {

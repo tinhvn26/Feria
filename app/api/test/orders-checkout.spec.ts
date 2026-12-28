@@ -108,7 +108,7 @@ describe('OrderCheckoutService', () => {
   const orderStatuses = () => [...store.orders.values()].map((o) => o.status);
 
   async function rivalCheckout(request = input()) {
-    const rival = new InMemoryOrders();
+    const rival = new InMemoryOrders(reservations);
     const winner = await serviceFor(rival).place(request, buyer);
     const adopt = () => {
       for (const [id, checkout] of rival.checkouts)
@@ -129,8 +129,8 @@ describe('OrderCheckoutService', () => {
 
   beforeEach(() => {
     sequence = 0;
-    store = new InMemoryOrders();
     reservations = new FakeReservations();
+    store = new InMemoryOrders(reservations);
     quote = vi.fn(quoteImpl);
     service = serviceFor(store);
   });
@@ -173,6 +173,21 @@ describe('OrderCheckoutService', () => {
       expectedUnitPriceAmount: 300,
       expectedProductVersion: 3,
     });
+  });
+
+  it('takes what was ordered out of the buyer’s cart and leaves the rest', async () => {
+    store.cart = new Set(['buyer-1:v1', 'buyer-1:v9', 'buyer-2:v1']);
+    await service.place(input(), buyer);
+    expect([...store.cart]).toEqual(['buyer-1:v9', 'buyer-2:v1']);
+  });
+
+  it('leaves the cart alone when nothing could be ordered', async () => {
+    store.cart = new Set(['buyer-1:v1']);
+    failConfirmAt(2);
+    await expect(service.place(input(), buyer)).rejects.toThrow(
+      OrderOutOfStockError,
+    );
+    expect([...store.cart]).toEqual(['buyer-1:v1']);
   });
 
   it('replays the same request without holding stock again', async () => {
@@ -272,25 +287,18 @@ describe('OrderCheckoutService', () => {
       expect(reservation.status).toBe(holds.has(id) ? 'ALLOCATED' : 'RELEASED');
   });
 
-  it('cancels every order of the checkout when a hold cannot be confirmed', async () => {
+  it('saves nothing and gives the stock back when a hold cannot be confirmed', async () => {
     failConfirmAt(2);
 
     await expect(service.place(input(), buyer)).rejects.toThrow(
       OrderOutOfStockError,
     );
-    const orders = [...store.orders.values()];
-    expect(orders).toHaveLength(3);
-    for (const order of orders)
-      expect(order).toMatchObject({
-        status: 'CANCELLED',
-        cancelledBy: 'SYSTEM',
-        cancelReason: 'Không giữ được hàng',
-        version: 1,
-      });
+    expect(store.orders.size).toBe(0);
+    expect(store.checkouts.size).toBe(0);
     expect(statuses()).toEqual(['RELEASED', 'RELEASED', 'RELEASED']);
   });
 
-  it('replays the cancelled orders when the buyer retries a failed checkout', async () => {
+  it('places the order when the same key is sent again after that failure', async () => {
     failConfirmAt(2);
     await expect(service.place(input(), buyer)).rejects.toThrow(
       OrderOutOfStockError,
@@ -298,44 +306,46 @@ describe('OrderCheckoutService', () => {
 
     const retry = await service.place(input(), buyer);
 
-    expect(retry.created).toBe(false);
-    expect(retry.checkoutId).toBe([...store.checkouts.keys()][0]);
-    expect(retry.orders.map((o) => o.status)).toEqual([
-      'CANCELLED',
-      'CANCELLED',
-      'CANCELLED',
+    expect(retry.created).toBe(true);
+    expect(orderStatuses()).toEqual(['PLACED', 'PLACED', 'PLACED']);
+    expect(statuses().slice(3)).toEqual([
+      'ALLOCATED',
+      'ALLOCATED',
+      'ALLOCATED',
     ]);
   });
 
-  it('keeps cancelling the other orders when one cancel cannot be saved', async () => {
-    failConfirmAt(2);
-    const run = store.run.bind(store);
-    let runs = 0;
-    store.run = ((work) =>
-      ++runs === 3
-        ? Promise.reject(new Error('database is locked'))
-        : run(work)) as typeof store.run;
-
-    await expect(service.place(input(), buyer)).rejects.toThrow(
-      OrderOutOfStockError,
-    );
-    expect(orderStatuses()).toEqual(['CANCELLED', 'PLACED', 'CANCELLED']);
-    expect(statuses()).toEqual(['RELEASED', 'RELEASED', 'RELEASED']);
+  it('does not report a write conflict as out of stock', async () => {
+    reservations.confirm = async () => {
+      throw Object.assign(new Error('write conflict'), { code: 'P2034' });
+    };
+    await expect(service.place(input(), buyer)).rejects.toMatchObject({
+      code: 'P2034',
+    });
   });
 
-  it('leaves an order PLACED when its hold cannot be released', async () => {
-    failConfirmAt(2);
-    const release = reservations.release.bind(reservations);
-    reservations.release = async (id) => {
-      if (id === 'r2') throw new Error('inventory is down');
-      return release(id);
-    };
+  it('returns the saved checkout when the commit succeeded but reported a failure', async () => {
+    const run = store.run.bind(store);
+    store.run = (async (work) => {
+      store.run = run;
+      await run(work);
+      throw new Error('connection lost');
+    }) as typeof store.run;
+
+    const result = await service.place(input(), buyer);
+
+    expect(result.created).toBe(true);
+    expect(result.orders).toHaveLength(3);
+    expect(statuses()).toEqual(['ALLOCATED', 'ALLOCATED', 'ALLOCATED']);
+  });
+
+  it('keeps the holds when it cannot tell whether the order was saved', async () => {
+    store.run = () => Promise.reject(new Error('connection lost'));
 
     await expect(service.place(input(), buyer)).rejects.toThrow(
-      OrderOutOfStockError,
+      'connection lost',
     );
-    expect(orderStatuses()).toEqual(['CANCELLED', 'PLACED', 'CANCELLED']);
-    expect(statuses()).toEqual(['RELEASED', 'ACTIVE', 'RELEASED']);
+    expect(statuses()).toEqual(['ACTIVE', 'ACTIVE', 'ACTIVE']);
   });
 
   it('refuses an inactive buyer', async () => {

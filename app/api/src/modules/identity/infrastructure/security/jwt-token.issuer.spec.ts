@@ -8,6 +8,7 @@ const config = {
   refreshTokenSecret: 'refresh-token-test-secret-at-least-32-bytes',
   accessTokenExpiresIn: 900,
   refreshTokenExpiresIn: 604800,
+  adminTwoFactorRequired: true,
 };
 
 describe('JwtTokenIssuer', () => {

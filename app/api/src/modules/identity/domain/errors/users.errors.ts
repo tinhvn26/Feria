@@ -30,6 +30,14 @@ export class IncorrectPasswordError extends Error {
   }
 }
 
+export class TooManyPasswordAttemptsError extends Error {
+  readonly code = 'TOO_MANY_PASSWORD_ATTEMPTS';
+  constructor(readonly retryAfterSeconds: number) {
+    super('Bạn đã nhập sai mật khẩu hiện tại quá nhiều lần. Vui lòng thử lại sau');
+    this.name = 'TooManyPasswordAttemptsError';
+  }
+}
+
 export class AccountChangedError extends Error {
   readonly code = 'ACCOUNT_CHANGED';
   constructor() {

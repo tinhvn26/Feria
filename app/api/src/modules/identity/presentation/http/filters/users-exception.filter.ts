@@ -3,6 +3,7 @@ import type { ArgumentsHost, ExceptionFilter } from '@nestjs/common';
 import { HttpAdapterHost } from '@nestjs/core';
 import {
   EmailAlreadyExistsError,
+  GuessablePasswordError,
   InvalidFullNameError,
 } from '../../../domain/errors/auth.errors.js';
 import {
@@ -12,6 +13,7 @@ import {
   IncorrectPasswordError,
   InvalidAccountInputError,
   LastAdminError,
+  TooManyPasswordAttemptsError,
   UserNotFoundError,
   UserUnavailableError,
 } from '../../../domain/errors/users.errors.js';
@@ -26,6 +28,8 @@ type UsersApplicationError =
   | IncorrectPasswordError
   | InvalidAccountInputError
   | LastAdminError
+  | GuessablePasswordError
+  | TooManyPasswordAttemptsError
   | UserNotFoundError;
 
 @Catch(
@@ -38,12 +42,16 @@ type UsersApplicationError =
   IncorrectPasswordError,
   InvalidAccountInputError,
   LastAdminError,
+  GuessablePasswordError,
+  TooManyPasswordAttemptsError,
   UserNotFoundError,
 )
 export class UsersExceptionFilter implements ExceptionFilter<UsersApplicationError> {
   constructor(private readonly httpAdapterHost: HttpAdapterHost) {}
 
   catch(exception: UsersApplicationError, host: ArgumentsHost): void {
+    const { httpAdapter } = this.httpAdapterHost;
+    const response = host.switchToHttp().getResponse();
     let statusCode = HttpStatus.BAD_REQUEST;
     let error = 'Bad Request';
     if (
@@ -65,10 +73,18 @@ export class UsersExceptionFilter implements ExceptionFilter<UsersApplicationErr
     ) {
       statusCode = HttpStatus.CONFLICT;
       error = 'Conflict';
+    } else if (exception instanceof TooManyPasswordAttemptsError) {
+      statusCode = HttpStatus.TOO_MANY_REQUESTS;
+      error = 'Too Many Requests';
+      httpAdapter.setHeader(
+        response,
+        'Retry-After',
+        String(exception.retryAfterSeconds),
+      );
     }
 
-    this.httpAdapterHost.httpAdapter.reply(
-      host.switchToHttp().getResponse(),
+    httpAdapter.reply(
+      response,
       {
         statusCode,
         message: exception.message,

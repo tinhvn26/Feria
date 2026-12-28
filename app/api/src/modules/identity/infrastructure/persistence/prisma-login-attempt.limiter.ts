@@ -12,22 +12,22 @@ export class PrismaLoginAttemptLimiter implements LoginAttemptLimiter {
     this.counters = new PrismaRateLimitStore(prisma);
   }
 
-  async hit(emailNormalized: string, limit: number, windowMs: number): Promise<number> {
+  async hit(account: string, limit: number, windowMs: number): Promise<number> {
     const { timeToBlockExpire } = await this.counters.increment(
-      this.key(emailNormalized),
+      this.key(account),
       windowMs,
       limit,
     );
     return timeToBlockExpire;
   }
 
-  async clear(emailNormalized: string): Promise<void> {
+  async clear(account: string): Promise<void> {
     await this.prisma.rateLimitBucket.deleteMany({
-      where: { key: this.key(emailNormalized) },
+      where: { key: this.key(account) },
     });
   }
 
-  private key(emailNormalized: string): string {
-    return `login:${createHash('sha256').update(emailNormalized).digest('hex')}`;
+  private key(account: string): string {
+    return `login:${createHash('sha256').update(account).digest('hex')}`;
   }
 }

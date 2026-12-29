@@ -29,8 +29,7 @@
     "db:studio": "prisma studio",
     "db:up": "docker compose -f docker/compose.yaml up -d --wait",
     "identity:bootstrap-admin": "npm run build && node dist/modules/identity/presentation/cli/bootstrap-admin.js",
-    "identity:reset-two-factor": "npm run build && node dist/modules/identity/presentation/cli/reset-two-factor.js",
-    "demo:seed": "node demo/seed.mjs"
+    "identity:reset-two-factor": "npm run build && node dist/modules/identity/presentation/cli/reset-two-factor.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",

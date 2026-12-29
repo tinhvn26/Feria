@@ -1,21 +1,27 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import type { TokenPair } from "@feria/contracts";
 import { api } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/errors";
 import { field, type FormState } from "@/shared/lib/form-state";
-import type { TokenPair } from "@/shared/session/refresh";
 import { safeNext } from "@/shared/lib/safe-next";
 import { clearSession, setSession } from "@/shared/session/session";
 
 export async function login(_state: FormState, form: FormData): Promise<FormState> {
   const email = field(form, "email").trim();
+  const code = field(form, "code").trim();
   const result = await api<TokenPair>("/auth/login", {
     method: "POST",
-    body: { email, password: field(form, "password") },
+    body: { email, password: field(form, "password"), ...(code ? { code } : {}) },
     auth: false,
   });
-  if (!result.ok) return { error: errorMessage(result, "login"), values: { email } };
+  if (!result.ok) {
+    const values = { email };
+    if (result.code === "TWO_FACTOR_REQUIRED") return { step: "code", values };
+    const step = code && result.code !== "INVALID_CREDENTIALS" ? { step: "code" } : {};
+    return { ...step, error: errorMessage(result, "login"), values };
+  }
   await setSession(result.data);
   redirect(safeNext(field(form, "next")));
 }
@@ -49,7 +55,7 @@ export async function recoverPassword(_state: FormState, form: FormData): Promis
     return {
       step: "reset",
       values: { email },
-      success: "Nếu email đã đăng ký, mã gồm 6 số đã được gửi tới hộp thư. Mã có hiệu lực 15 phút.",
+      success: "Nếu email đã đăng ký, mã gồm 8 ký tự đã được gửi tới hộp thư. Mã có hiệu lực 15 phút.",
     };
   }
 

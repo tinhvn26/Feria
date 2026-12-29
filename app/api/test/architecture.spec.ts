@@ -50,6 +50,24 @@ function importSpecifier(node: ts.Node): string | undefined {
   return undefined;
 }
 
+function importsOf(file: string): string[] {
+  const specifiers: string[] = [];
+  const visit = (node: ts.Node): void => {
+    const specifier = importSpecifier(node);
+    if (specifier) specifiers.push(specifier);
+    ts.forEachChild(node, visit);
+  };
+  visit(
+    ts.createSourceFile(
+      file,
+      readFileSync(file, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+    ),
+  );
+  return specifiers;
+}
+
 function readsEnvironment(node: ts.Node): boolean {
   return (
     (ts.isPropertyAccessExpression(node) &&
@@ -65,37 +83,49 @@ function readsEnvironment(node: ts.Node): boolean {
 }
 
 describe('Clean Architecture dependency boundaries', () => {
-  it('core code crosses module boundaries only through published contracts', () => {
+  it('code crosses module boundaries only through published contracts', () => {
     const violations: string[] = [];
     for (const file of productionFiles(sourceRoot)) {
-      const owner = /^modules\/([^/]+)\/(domain|application)\//.exec(
-        sourcePath(file),
-      );
+      // Files directly in the module folder only wire Nest modules together.
+      const owner = /^modules\/([^/]+)\/.+\//.exec(sourcePath(file));
       if (!owner) continue;
-      const source = ts.createSourceFile(
-        file,
-        readFileSync(file, 'utf8'),
-        ts.ScriptTarget.Latest,
-        true,
-      );
-      const visit = (node: ts.Node): void => {
-        const specifier = importSpecifier(node);
-        if (specifier?.startsWith('.')) {
-          const target = sourcePath(resolve(dirname(file), specifier));
-          const dependency = /^modules\/([^/]+)\/(.+)$/.exec(target);
-          if (
-            dependency &&
-            dependency[1] !== owner[1] &&
-            !dependency[2].startsWith('contracts/')
-          )
-            violations.push(
-              `${sourcePath(file)} imports private module code ${specifier}`,
-            );
-        }
-        ts.forEachChild(node, visit);
-      };
-      visit(source);
+      for (const specifier of importsOf(file)) {
+        if (!specifier.startsWith('.')) continue;
+        const target = sourcePath(resolve(dirname(file), specifier));
+        const dependency = /^modules\/([^/]+)\/(.+)$/.exec(target);
+        if (
+          dependency &&
+          dependency[1] !== owner[1] &&
+          !dependency[2].startsWith('contracts/')
+        )
+          violations.push(
+            `${sourcePath(file)} imports private module code ${specifier}`,
+          );
+      }
     }
+    expect(violations).toEqual([]);
+  });
+  it.each([
+    ['presentation', 'infrastructure'],
+    ['infrastructure', 'presentation'],
+  ])('%s does not import %s', (layer, forbidden) => {
+    const violations = productionFiles(sourceRoot)
+      // A CLI command starts its own process, so it wires what it needs like main.ts.
+      .filter((file) => !sourcePath(file).includes('/presentation/cli/'))
+      .filter((file) =>
+        new RegExp(`^modules/[^/]+/${layer}/`).test(sourcePath(file)),
+      )
+      .flatMap((file) =>
+        importsOf(file)
+          .filter(
+            (specifier) =>
+              specifier.startsWith('.') &&
+              sourcePath(resolve(dirname(file), specifier))
+                .split('/')
+                .includes(forbidden),
+          )
+          .map((specifier) => `${sourcePath(file)} imports ${specifier}`),
+      );
     expect(violations).toEqual([]);
   });
   it.each(['domain', 'application'] as const)(

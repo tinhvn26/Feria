@@ -15,11 +15,9 @@ import {
 import { AllowWithoutTwoFactor } from '../decorators/allow-without-two-factor.decorator.js';
 import { CurrentSessionId } from '../decorators/current-session-id.decorator.js';
 import { CurrentUserId } from '../decorators/current-user-id.decorator.js';
-import {
-  DisableTwoFactorRequest,
-  EnableTwoFactorRequest,
-  SetUpTwoFactorRequest,
-} from '../dto/two-factor/two-factor.request.js';
+import { DisableTwoFactorRequest } from '../dto/two-factor/disable-two-factor.request.js';
+import { EnableTwoFactorRequest } from '../dto/two-factor/enable-two-factor.request.js';
+import { SetUpTwoFactorRequest } from '../dto/two-factor/set-up-two-factor.request.js';
 import { TwoFactorExceptionFilter } from '../filters/two-factor-exception.filter.js';
 import { UsersExceptionFilter } from '../filters/users-exception.filter.js';
 import { AccessTokenGuard } from '../guards/access-token.guard.js';

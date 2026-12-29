@@ -13,10 +13,8 @@ import { AdminRoleGuard } from '../../../../identity/contracts/identity.http.js'
 import { ShopsService } from '../../../application/shops.service.js';
 import type { ShopActor } from '../../../contracts/shops.api.js';
 import { CurrentShopActor } from '../decorators/shop-actor.decorator.js';
-import {
-  ListShopsRequest,
-  UpdateShopStatusRequest,
-} from '../dto/shops.requests.js';
+import { ListShopsRequest } from '../dto/list-shops.request.js';
+import { UpdateShopStatusRequest } from '../dto/update-shop-status.request.js';
 import { ShopsExceptionFilter } from '../filters/shops-exception.filter.js';
 import { ShopsAuthenticatedGuard } from '../guards/shops-authenticated.guard.js';
 

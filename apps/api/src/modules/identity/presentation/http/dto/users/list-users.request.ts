@@ -45,17 +45,3 @@ export class ListUsersRequest {
   })
   role?: UserRole;
 }
-
-export class UpdateUserStatusRequest {
-  @IsIn(['ACTIVE', 'LOCKED'], {
-    message: 'status chỉ được là ACTIVE hoặc LOCKED',
-  })
-  status!: UserStatus;
-}
-
-export class UpdateUserRoleRequest {
-  @IsIn(USER_ROLES, {
-    message: 'role chỉ được là ADMIN, EMPLOYER hoặc CUSTOMER',
-  })
-  role!: UserRole;
-}

@@ -14,11 +14,9 @@ import {
 } from '@nestjs/common';
 import { AdminUsersService } from '../../../application/users/admin-users.service.js';
 import { CurrentUserId } from '../decorators/current-user-id.decorator.js';
-import {
-  ListUsersRequest,
-  UpdateUserRoleRequest,
-  UpdateUserStatusRequest,
-} from '../dto/users/admin-users.request.js';
+import { ListUsersRequest } from '../dto/users/list-users.request.js';
+import { UpdateUserRoleRequest } from '../dto/users/update-user-role.request.js';
+import { UpdateUserStatusRequest } from '../dto/users/update-user-status.request.js';
 import {
   toUserProfileResponse,
   type UserProfileResponse,

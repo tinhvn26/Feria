@@ -12,7 +12,8 @@ import {
 import { ShopsService } from '../../../application/shops.service.js';
 import type { ShopActor } from '../../../contracts/shops.api.js';
 import { CurrentShopActor } from '../decorators/shop-actor.decorator.js';
-import { CreateShopRequest, UpdateShopRequest } from '../dto/shops.requests.js';
+import { CreateShopRequest } from '../dto/create-shop.request.js';
+import { UpdateShopRequest } from '../dto/update-shop.request.js';
 import { ShopsExceptionFilter } from '../filters/shops-exception.filter.js';
 import { ShopsAuthenticatedGuard } from '../guards/shops-authenticated.guard.js';
 

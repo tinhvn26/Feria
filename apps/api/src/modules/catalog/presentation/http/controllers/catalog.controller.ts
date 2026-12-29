@@ -1,6 +1,6 @@
 import { Controller, Get, Param, Query, UseFilters } from '@nestjs/common';
 import { CatalogQueryService } from '../../../application/query/catalog-query.service.js';
-import { ListProductsRequest } from '../dto/catalog.requests.js';
+import { ListProductsRequest } from '../dto/products/list-products.request.js';
 import { CatalogExceptionFilter } from '../filters/catalog-exception.filter.js';
 
 @Controller('catalog')

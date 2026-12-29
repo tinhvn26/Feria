@@ -1,7 +1,7 @@
 import { Controller, Get, Query, UseFilters } from '@nestjs/common';
 import { CatalogQueryService } from '../../../application/query/catalog-query.service.js';
 import { CatalogTaxonomyService } from '../../../application/taxonomy/catalog-taxonomy.service.js';
-import { BrowseProductsRequest } from '../dto/catalog.requests.js';
+import { BrowseProductsRequest } from '../dto/products/browse-products.request.js';
 import { CatalogExceptionFilter } from '../filters/catalog-exception.filter.js';
 
 @Controller('catalog')

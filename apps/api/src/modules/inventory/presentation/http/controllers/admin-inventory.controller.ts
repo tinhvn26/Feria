@@ -16,15 +16,13 @@ import { InventoryOverviewService } from '../../../application/overview/inventor
 import { InventoryStockService } from '../../../application/stock/inventory-stock.service.js';
 import { InventoryWarehouseService } from '../../../application/warehouses/inventory-warehouse.service.js';
 import { CurrentInventoryActor } from '../decorators/inventory-actor.decorator.js';
-import {
-  AdjustStockRequest,
-  CreateWarehouseRequest,
-  OverviewQuery,
-  ReceiveStockRequest,
-  StockQuery,
-  TransferStockRequest,
-  UpdateWarehouseRequest,
-} from '../dto/inventory.requests.js';
+import { AdjustStockRequest } from '../dto/stock/adjust-stock.request.js';
+import { OverviewQuery } from '../dto/stock/overview.query.js';
+import { ReceiveStockRequest } from '../dto/stock/receive-stock.request.js';
+import { StockQuery } from '../dto/stock/stock.query.js';
+import { TransferStockRequest } from '../dto/stock/transfer-stock.request.js';
+import { CreateWarehouseRequest } from '../dto/warehouses/create-warehouse.request.js';
+import { UpdateWarehouseRequest } from '../dto/warehouses/update-warehouse.request.js';
 import { InventoryExceptionFilter } from '../filters/inventory-exception.filter.js';
 import { InventoryAuthenticatedGuard } from '../guards/inventory-authenticated.guard.js';
 

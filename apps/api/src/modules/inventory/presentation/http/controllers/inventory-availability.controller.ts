@@ -1,6 +1,6 @@
 import { Controller, Get, Query, UseFilters } from '@nestjs/common';
 import { InventoryAvailabilityService } from '../../../application/availability/inventory-availability.service.js';
-import { AvailabilityQuery } from '../dto/inventory.requests.js';
+import { AvailabilityQuery } from '../dto/stock/availability.query.js';
 import { InventoryExceptionFilter } from '../filters/inventory-exception.filter.js';
 
 @Controller('inventory')

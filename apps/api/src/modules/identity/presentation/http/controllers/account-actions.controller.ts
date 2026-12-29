@@ -7,12 +7,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { AccountActionsService } from '../../../application/account-actions/account-actions.service.js';
-import {
-  AccountActionTokenRequest,
-  AccountEmailRequest,
-  ChangeEmailRequest,
-  ResetPasswordRequest,
-} from '../dto/account-actions/account-action.request.js';
+import { AccountActionTokenRequest } from '../dto/account-actions/account-action-token.request.js';
+import { AccountEmailRequest } from '../dto/account-actions/account-email.request.js';
+import { ChangeEmailRequest } from '../dto/account-actions/change-email.request.js';
+import { ResetPasswordRequest } from '../dto/account-actions/reset-password.request.js';
 import { AllowWithoutTwoFactor } from '../decorators/allow-without-two-factor.decorator.js';
 import { CurrentUserId } from '../decorators/current-user-id.decorator.js';
 import { AccessTokenGuard } from '../guards/access-token.guard.js';

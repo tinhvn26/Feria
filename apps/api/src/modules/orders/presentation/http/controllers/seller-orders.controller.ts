@@ -13,11 +13,9 @@ import {
 import { OrderFulfilmentService } from '../../../application/fulfilment/order-fulfilment.service.js';
 import type { OrderActor } from '../../../application/ports/order-unit-of-work.js';
 import { CurrentOrderActor } from '../decorators/order-actor.decorator.js';
-import {
-  OrderListQuery,
-  OrderVersionRequest,
-  SellerCancelRequest,
-} from '../dto/orders.requests.js';
+import { OrderListQuery } from '../dto/orders/order-list.query.js';
+import { OrderVersionRequest } from '../dto/orders/order-version.request.js';
+import { SellerCancelRequest } from '../dto/orders/seller-cancel.request.js';
 import { OrdersExceptionFilter } from '../filters/orders-exception.filter.js';
 import { OrdersAuthenticatedGuard } from '../guards/orders-authenticated.guard.js';
 

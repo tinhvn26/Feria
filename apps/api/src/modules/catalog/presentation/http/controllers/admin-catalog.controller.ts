@@ -14,16 +14,14 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import { CatalogAdminService } from '../../../application/admin/catalog-admin.service.js';
-import {
-  AddVariantRequest,
-  AdminListProductsRequest,
-  CreateCategoryRequest,
-  CreateProductRequest,
-  ProductVersionRequest,
-  UpdateCategoryRequest,
-  UpdateProductRequest,
-  UpdateVariantRequest,
-} from '../dto/catalog.requests.js';
+import { CreateCategoryRequest } from '../dto/categories/create-category.request.js';
+import { UpdateCategoryRequest } from '../dto/categories/update-category.request.js';
+import { ProductVersionRequest } from '../dto/product-version.request.js';
+import { AdminListProductsRequest } from '../dto/products/admin-list-products.request.js';
+import { CreateProductRequest } from '../dto/products/create-product.request.js';
+import { UpdateProductRequest } from '../dto/products/update-product.request.js';
+import { AddVariantRequest } from '../dto/variants/add-variant.request.js';
+import { UpdateVariantRequest } from '../dto/variants/update-variant.request.js';
 import { CatalogExceptionFilter } from '../filters/catalog-exception.filter.js';
 import { CatalogAdminGuard } from '../guards/catalog-admin.guard.js';
 import type { AuthenticatedRequest } from '../../../../identity/contracts/identity.http.js';

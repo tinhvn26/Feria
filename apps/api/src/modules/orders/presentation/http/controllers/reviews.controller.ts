@@ -1,6 +1,6 @@
 import { Controller, Get, Query, UseFilters } from '@nestjs/common';
 import { OrderReviewService } from '../../../application/reviews/order-review.service.js';
-import { ProductReviewQuery } from '../dto/orders.requests.js';
+import { ProductReviewQuery } from '../dto/reviews/product-review.query.js';
 import { OrdersExceptionFilter } from '../filters/orders-exception.filter.js';
 
 @Controller('reviews')

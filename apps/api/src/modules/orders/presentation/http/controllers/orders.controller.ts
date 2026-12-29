@@ -18,12 +18,10 @@ import { OrderCheckoutService } from '../../../application/checkout/order-checko
 import { OrderReviewService } from '../../../application/reviews/order-review.service.js';
 import type { OrderActor } from '../../../application/ports/order-unit-of-work.js';
 import { CurrentOrderActor } from '../decorators/order-actor.decorator.js';
-import {
-  BuyerCancelRequest,
-  OrderListQuery,
-  PlaceOrderRequest,
-  ReviewOrderLineRequest,
-} from '../dto/orders.requests.js';
+import { BuyerCancelRequest } from '../dto/orders/buyer-cancel.request.js';
+import { OrderListQuery } from '../dto/orders/order-list.query.js';
+import { PlaceOrderRequest } from '../dto/orders/place-order.request.js';
+import { ReviewOrderLineRequest } from '../dto/reviews/review-order-line.request.js';
 import { OrdersExceptionFilter } from '../filters/orders-exception.filter.js';
 import { OrdersAuthenticatedGuard } from '../guards/orders-authenticated.guard.js';
 

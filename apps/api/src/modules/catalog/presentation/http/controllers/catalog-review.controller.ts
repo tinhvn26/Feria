@@ -1,3 +1,4 @@
+import { REVIEW_STATUSES, type ReviewStatus } from '@feria/contracts';
 import {
   Body,
   Controller,
@@ -23,15 +24,15 @@ import {
 } from 'class-validator';
 import type { AuthenticatedRequest } from '../../../../identity/contracts/identity.http.js';
 import { CatalogReviewService } from '../../../application/review/catalog-review.service.js';
-import { ProductVersionRequest } from '../dto/catalog.requests.js';
+import { ProductVersionRequest } from '../dto/product-version.request.js';
 import { CatalogExceptionFilter } from '../filters/catalog-exception.filter.js';
 import { CatalogAdminGuard } from '../guards/catalog-admin.guard.js';
 import { catalogActor } from '../catalog-actor.js';
 class ReviewQuery {
-  @IsIn(['PENDING', 'APPROVED', 'REJECTED'], {
+  @IsIn(REVIEW_STATUSES, {
     message: '$property phải là một trong các giá trị: $constraint1',
   })
-  status: 'PENDING' | 'APPROVED' | 'REJECTED' = 'PENDING';
+  status: ReviewStatus = 'PENDING';
   @Type(() => Number)
   @IsInt({ message: '$property phải là số nguyên' })
   @Min(1, { message: '$property phải lớn hơn hoặc bằng $constraint1' })

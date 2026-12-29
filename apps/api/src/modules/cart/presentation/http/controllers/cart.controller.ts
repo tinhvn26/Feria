@@ -13,11 +13,9 @@ import {
 } from '@nestjs/common';
 import { CurrentUserId } from '../../../../identity/contracts/identity.http.js';
 import { CartService } from '../../../application/cart.service.js';
-import {
-  CartItemRequest,
-  CartQuantityRequest,
-  MergeCartRequest,
-} from '../dto/cart.requests.js';
+import { CartItemRequest } from '../dto/cart-item.request.js';
+import { CartQuantityRequest } from '../dto/cart-quantity.request.js';
+import { MergeCartRequest } from '../dto/merge-cart.request.js';
 import { CartExceptionFilter } from '../filters/cart-exception.filter.js';
 import { CartAuthenticatedGuard } from '../guards/cart-authenticated.guard.js';
 

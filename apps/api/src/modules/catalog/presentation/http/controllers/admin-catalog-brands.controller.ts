@@ -18,11 +18,9 @@ import type {
   CatalogActor,
   CatalogMutationContext,
 } from '../../../application/ports/catalog-actor.js';
-import {
-  CreateBrandRequest,
-  UpdateBrandRequest,
-  ProductVersionRequest,
-} from '../dto/catalog.requests.js';
+import { CreateBrandRequest } from '../dto/brands/create-brand.request.js';
+import { UpdateBrandRequest } from '../dto/brands/update-brand.request.js';
+import { ProductVersionRequest } from '../dto/product-version.request.js';
 import { CatalogAdminGuard } from '../guards/catalog-admin.guard.js';
 import { CatalogExceptionFilter } from '../filters/catalog-exception.filter.js';
 

@@ -14,11 +14,9 @@ import { AdminRoleGuard } from '../../../../identity/contracts/identity.http.js'
 import { OrderFulfilmentService } from '../../../application/fulfilment/order-fulfilment.service.js';
 import type { OrderActor } from '../../../application/ports/order-unit-of-work.js';
 import { CurrentOrderActor } from '../decorators/order-actor.decorator.js';
-import {
-  AdminOrderListQuery,
-  OrderVersionRequest,
-  SellerCancelRequest,
-} from '../dto/orders.requests.js';
+import { AdminOrderListQuery } from '../dto/orders/admin-order-list.query.js';
+import { OrderVersionRequest } from '../dto/orders/order-version.request.js';
+import { SellerCancelRequest } from '../dto/orders/seller-cancel.request.js';
 import { OrdersExceptionFilter } from '../filters/orders-exception.filter.js';
 import { OrdersAuthenticatedGuard } from '../guards/orders-authenticated.guard.js';
 

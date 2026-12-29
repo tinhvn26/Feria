@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Đăng ký" };
 
 export default function RegisterPage() {
   return (
-    <Card title="Tạo tài khoản" description="Chỉ mất một phút để bắt đầu với Marketplate.">
+    <Card title="Tạo tài khoản" description="Chỉ mất một phút để bắt đầu với Feria.">
       <div className="space-y-4">
         <RegisterForm />
         <p className="text-center text-sm text-zinc-600">

@@ -9,9 +9,9 @@ export default function TermsPage() {
     <>
       <DocumentHeader title="Điều khoản sử dụng" updated="02/12/2026" />
 
-      <Section title="1. Về Marketplate">
+      <Section title="1. Về Feria">
         <p>
-          Marketplate là sàn thương mại điện tử nhiều người bán. Mỗi shop tự đăng sản phẩm, đặt giá và chịu trách nhiệm về hàng hoá của mình. Marketplate duyệt sản phẩm của người bán trước khi
+          Feria là sàn thương mại điện tử nhiều người bán. Mỗi shop tự đăng sản phẩm, đặt giá và chịu trách nhiệm về hàng hoá của mình. Feria duyệt sản phẩm của người bán trước khi
           hiển thị và vận hành việc đặt hàng, giữ hàng giữa người mua và shop.
         </p>
         <p>Khi tạo tài khoản hoặc đặt hàng, bạn đồng ý với các điều khoản dưới đây.</p>

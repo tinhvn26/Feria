@@ -41,10 +41,10 @@ export async function SiteFooter() {
       <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-8 px-4 py-8 lg:grid-cols-[2fr_1fr_1fr_1fr]">
         <div className="col-span-2 max-w-sm lg:col-span-1">
           <Link href="/" className="text-xl font-bold tracking-tight text-brand">
-            Marketplate
+            Feria
           </Link>
           <p className="mt-2 leading-6 text-zinc-600">
-            Sàn thương mại điện tử nhiều người bán. Các shop tự đăng sản phẩm, Marketplate duyệt trước khi hiển thị và giữ hàng cho bạn ngay khi đặt.
+            Sàn thương mại điện tử nhiều người bán. Các shop tự đăng sản phẩm, Feria duyệt trước khi hiển thị và giữ hàng cho bạn ngay khi đặt.
           </p>
         </div>
         {columns.map((column) => (
@@ -65,7 +65,7 @@ export async function SiteFooter() {
 
       <div className="border-t border-zinc-200 bg-zinc-50">
         <div className="mx-auto flex max-w-6xl flex-col gap-1 px-4 py-4 text-xs text-zinc-500 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {year} Marketplate. Giá niêm yết bằng đồng Việt Nam (₫).</p>
+          <p>© {year} Feria. Giá niêm yết bằng đồng Việt Nam (₫).</p>
           <p>Thanh toán: Tiền mặt khi nhận hàng (COD)</p>
         </div>
       </div>

@@ -65,7 +65,7 @@ export async function OrderList({ searchParams }: { searchParams: Promise<Record
             {result.data.items.map((order) => (
               <li key={order.id} className="rounded border border-zinc-200 bg-white">
                 <div className="flex items-center justify-between gap-3 border-b border-zinc-100 px-4 py-3">
-                  <ShopLabel name={order.shopId ? (shops.get(order.shopId) ?? "Shop") : "Marketplate"} />
+                  <ShopLabel name={order.shopId ? (shops.get(order.shopId) ?? "Shop") : "Feria"} />
                   <StatusBadge status={order.status} />
                 </div>
                 <div className="px-4">

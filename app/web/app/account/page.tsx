@@ -10,7 +10,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
   return (
     <>
       {welcome === "1" && (
-        <Alert tone="success">Chào mừng bạn đến với Marketplate! Chúng tôi đã gửi email xác minh tới {me.email}.</Alert>
+        <Alert tone="success">Chào mừng bạn đến với Feria! Chúng tôi đã gửi email xác minh tới {me.email}.</Alert>
       )}
       {!me.isEmailVerified && <VerifyEmailBanner email={me.email} />}
       <Card title="Hồ sơ của tôi" description="Quản lý thông tin hiển thị của bạn.">

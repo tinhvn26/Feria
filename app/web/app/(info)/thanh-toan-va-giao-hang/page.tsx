@@ -11,7 +11,7 @@ export default function PaymentShippingPage() {
 
       <Section title="1. Thanh toán">
         <ul>
-          <li>Marketplate hiện chỉ nhận thanh toán bằng tiền mặt khi nhận hàng (COD). Chưa có thanh toán bằng thẻ hay ví điện tử.</li>
+          <li>Feria hiện chỉ nhận thanh toán bằng tiền mặt khi nhận hàng (COD). Chưa có thanh toán bằng thẻ hay ví điện tử.</li>
           <li>Số tiền phải trả là tổng tiền hàng ghi trên đơn, tính bằng đồng Việt Nam.</li>
           <li>Bạn trả tiền trực tiếp cho người giao hàng của shop khi nhận hàng.</li>
         </ul>

@@ -63,7 +63,7 @@ export async function OrderDetail({ params }: { params: Promise<{ id: string }> 
               <ShopLabel name={shop.name} />
             </Link>
           ) : (
-            <ShopLabel name={order.shopId ? "Shop" : "Marketplate"} />
+            <ShopLabel name={order.shopId ? "Shop" : "Feria"} />
           )}
         </div>
         <div className="px-4">

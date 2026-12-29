@@ -14,9 +14,23 @@ import { performance } from 'node:perf_hooks';
 import { fileURLToPath } from 'node:url';
 import { ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { PrismaBetterSqlite3 } from '@prisma/adapter-better-sqlite3';
+import pg from 'pg';
 
-const temporaryPrefix = 'marketplate-catalog-benchmark-';
+const temporaryPrefix = 'marketplace-catalog-benchmark-';
+const databaseServer =
+  process.env.TEST_DATABASE_URL ??
+  'postgresql://postgres:postgres@localhost:5433/postgres';
+const databaseName = `mp_benchmark_${randomUUID().replaceAll('-', '')}`;
+
+async function onDatabase(url, work) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    return await work(client);
+  } finally {
+    await client.end();
+  }
+}
 const apiDirectory = fileURLToPath(new URL('../', import.meta.url));
 
 function optionsFrom(arguments_) {
@@ -44,16 +58,22 @@ function optionsFrom(arguments_) {
   return options;
 }
 
+function databaseUrl() {
+  const url = new URL(databaseServer);
+  url.pathname = `/${databaseName}`;
+  return url.toString();
+}
+
 function isolatedEnvironment(directory) {
   Object.assign(process.env, {
     NODE_ENV: 'test',
-    DATABASE_URL: `file:${join(directory, 'catalog.db').replaceAll('\\', '/')}`,
+    DATABASE_URL: databaseUrl(),
     JWT_ACCESS_SECRET: randomBytes(48).toString('hex'),
     JWT_REFRESH_SECRET: randomBytes(48).toString('hex'),
     IDENTITY_MAIL_TRANSPORT: 'outbox',
     IDENTITY_PUBLIC_APP_URL: '',
     SMTP_HOST: '',
-    SMTP_FROM: '',
+    SMTP_FROM: 'benchmark@example.com',
     SMTP_USER: '',
     SMTP_PASSWORD: '',
     SMTP_PORT: '587',
@@ -64,25 +84,20 @@ function isolatedEnvironment(directory) {
 }
 
 async function migrate() {
-  const connection = await new PrismaBetterSqlite3({
-    url: process.env.DATABASE_URL,
-  }).connect();
-  try {
-    const directory = join(apiDirectory, 'prisma', 'migrations');
-    const migrations = (await readdir(directory, { withFileTypes: true }))
-      .filter((entry) => entry.isDirectory())
-      .sort((left, right) => left.name.localeCompare(right.name));
-    for (const migration of migrations) {
-      await connection.executeScript(
-        await readFile(
-          join(directory, migration.name, 'migration.sql'),
-          'utf8',
-        ),
+  await onDatabase(databaseServer, (client) =>
+    client.query(`CREATE DATABASE "${databaseName}"`),
+  );
+  const directory = join(apiDirectory, 'prisma', 'migrations');
+  const migrations = (await readdir(directory, { withFileTypes: true }))
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => entry.name)
+    .sort();
+  await onDatabase(process.env.DATABASE_URL, async (client) => {
+    for (const migration of migrations)
+      await client.query(
+        await readFile(join(directory, migration, 'migration.sql'), 'utf8'),
       );
-    }
-  } finally {
-    await connection.dispose();
-  }
+  });
 }
 
 async function seed(prisma, count, normalizeSearch) {
@@ -238,6 +253,16 @@ async function cleanUp(app, directory) {
     );
     process.exitCode = 1;
   }
+  try {
+    await onDatabase(databaseServer, (client) =>
+      client.query(`DROP DATABASE IF EXISTS "${databaseName}" WITH (FORCE)`),
+    );
+  } catch (error) {
+    process.stderr.write(
+      `Could not drop benchmark database: ${error instanceof Error ? error.message : 'unknown error'}\n`,
+    );
+    process.exitCode = 1;
+  }
   if (directory) {
     try {
       const target = resolve(directory);
@@ -327,7 +352,7 @@ async function main() {
       routes.push(await measure(origin, target, options, rows.products));
     const report = {
       description:
-        'Local loopback HTTP benchmark against an isolated temporary SQLite database; not a production SLA',
+        'Local loopback HTTP benchmark against an isolated temporary PostgreSQL database; not a production SLA',
       nodeVersion: process.version,
       rowCount: rows.products,
       variantCount: rows.variants,

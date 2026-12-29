@@ -158,7 +158,7 @@ describe('Clean Architecture dependency boundaries', () => {
               ? sourcePath(resolve(dirname(file), specifier))
               : specifier;
             if (
-              /^@(?:nestjs|prisma)\//.test(target) ||
+              /^@(?:nestjs|prisma|feria)\//.test(target) ||
               /^(?:config|platform)\//.test(target) ||
               forbiddenLayers.some((outer) => target.split('/').includes(outer))
             ) {

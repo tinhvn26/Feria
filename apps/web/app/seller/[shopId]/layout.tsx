@@ -49,7 +49,7 @@ async function SellerFrame({ children, params }: LayoutProps<"/seller/[shopId]">
       </aside>
       <div className="min-w-0 space-y-4">
         {shop.status === "SUSPENDED" && (
-          <Alert tone="error">Shop đang bị tạm khoá: sản phẩm không hiển thị và mọi thao tác quản lý đều bị chặn. Liên hệ Marketplate để được mở lại.</Alert>
+          <Alert tone="error">Shop đang bị tạm khoá: sản phẩm không hiển thị và mọi thao tác quản lý đều bị chặn. Liên hệ Feria để được mở lại.</Alert>
         )}
         {children}
       </div>

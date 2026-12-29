@@ -2,10 +2,9 @@
 
 import Image from "next/image";
 import { useActionState } from "react";
-import type { ProductImage } from "@/features/catalog/api";
+import { IMAGE_TYPES, MAX_IMAGES, type ProductImage } from "@feria/contracts";
 import { FormMessage, SubmitButton } from "@/shared/ui/form";
 import { arrangeProductImage, uploadProductImage } from "../product-actions";
-import { IMAGE_TYPES, MAX_IMAGES } from "../products";
 import { TargetFields, type ProductTarget } from "./target-fields";
 
 export function ProductImages({ target, images, locked }: { target: ProductTarget; images: ProductImage[]; locked: boolean }) {

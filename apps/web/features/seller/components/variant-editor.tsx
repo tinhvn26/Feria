@@ -1,20 +1,19 @@
 "use client";
 
 import { useActionState, useId } from "react";
-import type { AttributeDefinition } from "@/features/catalog/api";
+import type { AttributeDefinition, Variant } from "@feria/contracts";
 import { attributeLabel } from "@/features/catalog/attributes";
 import { formatVnd } from "@/shared/lib/money";
 import { FormMessage, SubmitButton } from "@/shared/ui/form";
 import { Field, Input } from "@/shared/ui/ui";
 import { addVariant, updateVariant } from "../product-actions";
-import type { SellerVariant } from "../products";
 import { TargetFields, type ProductTarget } from "./target-fields";
 
 const selectClass =
   "block min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-brand focus:ring-2 focus:ring-brand/30 focus:outline-none";
 
 /** Adds a variant, or edits `variant`. Attribute choices come from the category's definitions. */
-function VariantForm({ target, definitions, variant }: { target: ProductTarget; definitions: AttributeDefinition[]; variant?: SellerVariant }) {
+function VariantForm({ target, definitions, variant }: { target: ProductTarget; definitions: AttributeDefinition[]; variant?: Variant }) {
   const [state, action] = useActionState(variant ? updateVariant : addVariant, {});
   const id = useId();
   const value = (key: string, fallback: string) => state.values?.[key] ?? fallback;
@@ -76,7 +75,7 @@ export function VariantEditor({
   locked,
 }: {
   target: ProductTarget;
-  variants: SellerVariant[];
+  variants: Variant[];
   definitions: AttributeDefinition[];
   locked: boolean;
 }) {

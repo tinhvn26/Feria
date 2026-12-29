@@ -1,9 +1,9 @@
 "use client";
 
 import { useActionState, useId } from "react";
+import type { Warehouse } from "@feria/contracts";
 import { FormMessage, SubmitButton } from "@/shared/ui/form";
 import { Field, Input } from "@/shared/ui/ui";
-import type { Warehouse } from "../inventory";
 import { adjustStock, createWarehouse, receiveStock, setWarehouseActive } from "../stock-actions";
 
 const selectClass =

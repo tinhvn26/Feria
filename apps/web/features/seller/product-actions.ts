@@ -2,12 +2,20 @@
 
 import { redirect } from "next/navigation";
 import { refresh, updateTag } from "next/cache";
-import type { ProductImage } from "@/features/catalog/api";
+import {
+  IMAGE_MAX_BYTES,
+  IMAGE_TYPES,
+  MAX_IMAGES,
+  type ProductImage,
+  type SellerProductState,
+  SLUG,
+  SLUG_MAX,
+} from "@feria/contracts";
 import { api } from "@/shared/api/client";
 import { field, type FormState } from "@/shared/lib/form-state";
 import { getShopProduct } from "./api";
-import { IMAGE_MAX_BYTES, IMAGE_TYPES, MAX_IMAGES, parseVnd, type ProductOperation, type SellerProductState } from "./products";
-import { sellerErrorMessage, SLUG, SLUG_MAX } from "./seller";
+import { parseVnd, type ProductOperation } from "./products";
+import { sellerErrorMessage } from "./seller";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SKU = /^[A-Z0-9][A-Z0-9._-]{0,63}$/;
@@ -60,7 +68,7 @@ export async function createProduct(_state: FormState, form: FormData): Promise<
   if (error) return { error, values };
 
   const { brandId, ...body } = values;
-  const result = await api<SellerProductState>(`/seller/shops/${shopId}/catalog/products`, {
+  const result = await api<Pick<SellerProductState, "product">>(`/seller/shops/${shopId}/catalog/products`, {
     method: "POST",
     body: brandId ? { ...body, brandId } : body,
   });
@@ -177,7 +185,7 @@ export async function updateVariant(_state: FormState, form: FormData): Promise<
 }
 
 const OPERATION_DONE: Record<ProductOperation, string> = {
-  submit: "Đã gửi duyệt. Sản phẩm lên sàn khi Marketplate duyệt xong.",
+  submit: "Đã gửi duyệt. Sản phẩm lên sàn khi Feria duyệt xong.",
   withdraw: "Đã rút yêu cầu duyệt. Bạn có thể sửa tiếp.",
   unpublish: "Đã ngừng bán. Muốn bán lại thì gửi duyệt.",
   archive: "Đã lưu trữ sản phẩm.",

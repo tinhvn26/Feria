@@ -17,7 +17,7 @@ export async function ShopPicker() {
       <div>
         <h1 className="text-xl font-semibold text-zinc-900">Kênh người bán</h1>
         <p className="mt-1 text-sm text-zinc-600">
-          {shops.length ? "Chọn shop bạn muốn quản lý." : "Mở shop để đăng sản phẩm. Sản phẩm được Marketplate duyệt trước khi lên sàn."}
+          {shops.length ? "Chọn shop bạn muốn quản lý." : "Mở shop để đăng sản phẩm. Sản phẩm được Feria duyệt trước khi lên sàn."}
         </p>
       </div>
       {shops.length > 0 && (

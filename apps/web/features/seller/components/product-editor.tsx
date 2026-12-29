@@ -28,7 +28,7 @@ export async function ProductEditor({ shopId, productId }: { shopId: string; pro
     product.status === "ARCHIVED"
       ? "Sản phẩm đã lưu trữ và không hiện trên sàn. Khôi phục để sửa và bán lại."
       : review.open === "PENDING"
-        ? "Đang chờ Marketplate duyệt. Muốn sửa tiếp thì rút yêu cầu duyệt."
+        ? "Đang chờ Feria duyệt. Muốn sửa tiếp thì rút yêu cầu duyệt."
         : product.status === "PUBLISHED"
           ? "Sản phẩm đang bán. Thay đổi được lưu thành bản sửa và chỉ hiện trên sàn sau khi được duyệt."
           : "Sản phẩm nháp chỉ bạn thấy. Thêm ảnh và ít nhất một phân loại có giá, rồi gửi duyệt.";

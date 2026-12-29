@@ -1,10 +1,11 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
+import type { SellerProduct } from "@feria/contracts";
 import { FormMessage, SubmitButton } from "@/shared/ui/form";
 import { Field, Input } from "@/shared/ui/ui";
 import { createProduct, updateProductDetails } from "../product-actions";
-import type { CategoryGroup, SellerProduct } from "../products";
+import type { CategoryGroup } from "../products";
 import { slugify } from "../seller";
 import { TargetFields, type ProductTarget } from "./target-fields";
 

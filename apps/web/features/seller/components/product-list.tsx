@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { PackageOpen, Plus } from "lucide-react";
+import { PRODUCT_STATUSES, type ProductStatus, type SellerProduct } from "@feria/contracts";
 import { LineImage } from "@/features/orders/components/order-parts";
 import { formatVnd } from "@/shared/lib/money";
 import { Pagination } from "@/shared/ui/pagination";
 import { buttonClass } from "@/shared/ui/ui";
 import { listShopProducts } from "../api";
-import { PRODUCT_STATUSES, PRODUCT_STATUS_LABEL, productBadge, type ProductStatus, type SellerProduct } from "../products";
+import { PRODUCT_STATUS_LABEL, productBadge } from "../products";
 import { sellerErrorMessage } from "../seller";
 import { ProductBadge } from "./product-badge";
 

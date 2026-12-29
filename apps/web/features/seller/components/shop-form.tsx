@@ -1,10 +1,11 @@
 "use client";
 
 import { useActionState, useId, useState } from "react";
+import type { SellerShop } from "@feria/contracts";
 import { FormMessage, SubmitButton } from "@/shared/ui/form";
 import { Field, Input } from "@/shared/ui/ui";
 import { createShop, updateShop } from "../actions";
-import { slugify, type SellerShop } from "../seller";
+import { slugify } from "../seller";
 
 /** Creates a shop, or edits `shop` when given. The slug follows the name until the seller edits it. */
 export function ShopForm({ shop }: { shop?: SellerShop }) {

@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{1
 async function shopNames(ids: (string | null)[]) {
   const shops = await Promise.all([...new Set(ids.filter((id): id is string => id !== null))].map((id) => getShop(id)));
   const names = new Map(shops.filter((shop) => shop !== null).map((shop) => [shop.id, shop.name]));
-  return (id: string | null) => (id === null ? "Marketplate" : (names.get(id) ?? "Shop đang bị khoá"));
+  return (id: string | null) => (id === null ? "Feria" : (names.get(id) ?? "Shop đang bị khoá"));
 }
 
 export async function AdminOrderList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {

@@ -18,18 +18,23 @@ export function errorMessage(failure: ApiFailure, context: ErrorContext = "gener
     case 0:
       return "Không kết nối được máy chủ, vui lòng thử lại.";
     case 429:
+      if (failure.code === "TOO_MANY_TWO_FACTOR_ATTEMPTS")
+        return `Bạn nhập sai mã quá nhiều lần. Hãy dùng mã dự phòng, hoặc thử lại sau ${Math.ceil((failure.retryAfter ?? 3600) / 60)} phút.`;
       return `Bạn thử quá nhiều lần, thử lại sau ${failure.retryAfter ?? 60} giây.`;
     case 401:
+      if (failure.code === "INVALID_TWO_FACTOR_CODE") return "Mã xác thực không đúng hoặc đã được dùng. Hãy đợi app hiện mã mới.";
       if (context === "login") return "Email hoặc mật khẩu không đúng.";
       if (context === "currentPassword" || context === "email") return "Mật khẩu hiện tại không đúng.";
       return "Phiên đăng nhập đã hết hạn, vui lòng đăng nhập lại.";
     case 403:
+      if (failure.code === "TWO_FACTOR_SETUP_REQUIRED") return "Tài khoản quản trị cần bật xác thực hai lớp trước, ở mục Bảo mật.";
       return "Bạn không có quyền thực hiện thao tác này.";
     case 409:
       if (context === "register" || context === "email") return "Email đã được sử dụng.";
       return "Dữ liệu vừa được thay đổi ở nơi khác, vui lòng tải lại trang.";
     case 400:
       if (failure.validation?.length) return failure.validation[0];
+      if (failure.code === "WEAK_PASSWORD") return "Mật khẩu bạn chọn quá dễ đoán, hãy chọn mật khẩu khác.";
       if (context === "otp") return "Mã không đúng hoặc đã hết hạn.";
       if (context === "token") return "Liên kết không hợp lệ hoặc đã hết hạn.";
       if (context === "email") return "Email mới không hợp lệ hoặc trùng email hiện tại.";

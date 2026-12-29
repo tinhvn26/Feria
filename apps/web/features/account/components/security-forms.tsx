@@ -13,7 +13,7 @@ export function ChangePasswordForm() {
       <Field label="Mật khẩu hiện tại" htmlFor="currentPassword">
         <Input id="currentPassword" name="currentPassword" type="password" autoComplete="current-password" required maxLength={128} />
       </Field>
-      <Field label="Mật khẩu mới" htmlFor="newPassword" hint="Từ 8 đến 128 ký tự.">
+      <Field label="Mật khẩu mới" htmlFor="newPassword" hint="Từ 8 đến 128 ký tự, không toàn số, không phải mật khẩu phổ biến.">
         <Input id="newPassword" name="newPassword" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
       </Field>
       <SubmitButton className="w-full sm:w-auto">Đổi mật khẩu</SubmitButton>

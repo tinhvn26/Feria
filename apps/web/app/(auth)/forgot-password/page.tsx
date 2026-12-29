@@ -7,7 +7,7 @@ export const metadata: Metadata = { title: "Quên mật khẩu" };
 
 export default function ForgotPasswordPage() {
   return (
-    <Card title="Quên mật khẩu" description="Nhập email đã đăng ký, chúng tôi sẽ gửi mã gồm 6 số để đặt lại mật khẩu.">
+    <Card title="Quên mật khẩu" description="Nhập email đã đăng ký, chúng tôi sẽ gửi mã gồm 8 ký tự để đặt lại mật khẩu.">
       <div className="space-y-4">
         <RecoveryForm />
         <p className="text-center text-sm">

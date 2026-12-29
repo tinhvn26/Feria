@@ -52,6 +52,17 @@ describe("errorMessage", () => {
     expect(errorMessage(failure(500))).toBe("Có lỗi, vui lòng thử lại.");
   });
 
+  it.each(["register", "currentPassword", "otp"] as const)("says a weak password is the problem in the %s form", (context) => {
+    expect(errorMessage(failure(400, { code: "WEAK_PASSWORD" }), context)).toContain("quá dễ đoán");
+  });
+
+  it("explains two-factor problems instead of blaming the password or the role", () => {
+    expect(errorMessage(failure(401, { code: "INVALID_TWO_FACTOR_CODE" }), "login")).toContain("Mã xác thực");
+    expect(errorMessage(failure(401, { code: "INVALID_TWO_FACTOR_CODE" }), "currentPassword")).toContain("Mã xác thực");
+    expect(errorMessage(failure(403, { code: "TWO_FACTOR_SETUP_REQUIRED" }))).toContain("bật xác thực hai lớp");
+    expect(errorMessage(failure(429, { code: "TOO_MANY_TWO_FACTOR_ATTEMPTS", retryAfter: 3541 }), "login")).toMatch(/mã dự phòng.*60 phút/);
+  });
+
   it("prefers the API's own validation messages", () => {
     expect(errorMessage(failure(400, { validation: ["email phải là địa chỉ email hợp lệ"] }), "otp")).toBe(
       "email phải là địa chỉ email hợp lệ",

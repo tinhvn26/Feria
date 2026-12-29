@@ -27,7 +27,7 @@ export function RegisterForm() {
           defaultValue={state.values?.phoneNumber}
         />
       </Field>
-      <Field label="Mật khẩu" htmlFor="password" hint="Từ 8 đến 128 ký tự.">
+      <Field label="Mật khẩu" htmlFor="password" hint="Từ 8 đến 128 ký tự, không toàn số, không phải mật khẩu phổ biến.">
         <Input id="password" name="password" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
       </Field>
       <SubmitButton>Đăng ký</SubmitButton>

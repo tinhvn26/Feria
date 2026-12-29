@@ -33,16 +33,17 @@ export function RecoveryForm() {
         <Input
           id="otp"
           name="otp"
-          inputMode="numeric"
+          autoCapitalize="characters"
+          spellCheck={false}
           autoComplete="one-time-code"
-          pattern="[0-9]{6}"
-          maxLength={6}
+          pattern="[2-9A-HJKMNP-Za-hjkmnp-z]{8}"
+          maxLength={8}
           required
-          placeholder="6 chữ số"
+          placeholder="8 ký tự"
           className="tracking-[0.4em]"
         />
       </Field>
-      <Field label="Mật khẩu mới" htmlFor="newPassword" hint="Từ 8 đến 128 ký tự.">
+      <Field label="Mật khẩu mới" htmlFor="newPassword" hint="Từ 8 đến 128 ký tự, không toàn số, không phải mật khẩu phổ biến.">
         <Input id="newPassword" name="newPassword" type="password" autoComplete="new-password" required minLength={8} maxLength={128} />
       </Field>
       <SubmitButton>Đặt lại mật khẩu</SubmitButton>

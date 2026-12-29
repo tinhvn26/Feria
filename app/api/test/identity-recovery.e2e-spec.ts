@@ -38,16 +38,16 @@ describe('Identity recovery HTTP API', () => {
 
   async function mailedOtp(to = email) {
     const mail = await context.prisma.identityMail.findFirstOrThrow({
-      where: { subject: 'Đặt lại mật khẩu Marketplace', to },
+      where: { subject: 'Đặt lại mật khẩu Feria', to },
       orderBy: { createdAt: 'desc' },
     });
-    const otp = /^OTP: (\d{6})$/m.exec(mail.text)?.[1];
-    expect(otp).toMatch(/^\d{6}$/);
+    const otp = /^OTP: (\w{8})$/m.exec(mail.text)?.[1];
+    expect(otp).toHaveLength(8);
     return otp!;
   }
 
   function incorrectOtp(otp: string) {
-    return ((Number(otp) + 1) % 1_000_000).toString().padStart(6, '0');
+    return (otp.startsWith('2') ? '3' : '2') + otp.slice(1);
   }
 
   async function requestReset(to = email) {
@@ -65,7 +65,7 @@ describe('Identity recovery HTTP API', () => {
       .post('/auth/verification/request')
       .send({ email })
       .expect(202);
-    return mailedToken('Xác minh email Marketplace');
+    return mailedToken('Xác minh email Feria');
   }
 
   async function expectSessionRevoked(tokens: {
@@ -167,7 +167,7 @@ describe('Identity recovery HTTP API', () => {
     ).toBe(1);
     expect(
       await context.prisma.identityMail.count({
-        where: { subject: 'Đặt lại mật khẩu Marketplace' },
+        where: { subject: 'Đặt lại mật khẩu Feria' },
       }),
     ).toBe(1);
   });
@@ -230,10 +230,10 @@ describe('Identity recovery HTTP API', () => {
     const verificationToken = await requestVerification();
     const otp = await requestReset();
     for (const invalidOtp of [
-      'bad-token',
-      '12345',
-      '1234567',
-      123456,
+      '012345',
+      otp.slice(1),
+      `${otp}2`,
+      23456789,
       verificationToken,
     ]) {
       await context
@@ -277,6 +277,20 @@ describe('Identity recovery HTTP API', () => {
       .post('/auth/reset-password')
       .send({ email, otp, newPassword: NEXT_PASSWORD })
       .expect(204);
+    await context.login(email, NEXT_PASSWORD);
+  });
+
+  it('accepts the code in lower case, and refuses a password that is easy to guess', async () => {
+    await context.register(email);
+    const otp = await requestReset();
+    const reset = (newPassword: string) =>
+      context
+        .http()
+        .post('/auth/reset-password')
+        .send({ email, otp: otp.toLowerCase(), newPassword });
+    const refused = await reset('Recovery@123').expect(400);
+    expect(refused.body.code).toBe('WEAK_PASSWORD');
+    await reset(NEXT_PASSWORD).expect(204);
     await context.login(email, NEXT_PASSWORD);
   });
 
@@ -460,7 +474,7 @@ describe('Identity recovery HTTP API', () => {
     ).toBe(0);
   });
 
-  const NOTICE = 'Có yêu cầu đổi email tài khoản Marketplace';
+  const NOTICE = 'Có yêu cầu đổi email tài khoản Feria';
   async function askForNewEmail(accessToken: string, newEmail: string) {
     return context
       .http()
@@ -488,12 +502,12 @@ describe('Identity recovery HTTP API', () => {
     expect(notice.text).not.toContain('next@example.com');
     expect(notice.text).not.toMatch(/[A-Za-z0-9_-]{43}/);
     const token = await mailedToken(
-      'Xác nhận email mới cho Marketplace',
+      'Xác nhận email mới cho Feria',
       'next@example.com',
     );
     expect(
       await context.prisma.identityMail.count({
-        where: { to: email, subject: 'Xác nhận email mới cho Marketplace' },
+        where: { to: email, subject: 'Xác nhận email mới cho Feria' },
       }),
     ).toBe(0);
     await context
@@ -565,7 +579,7 @@ describe('Identity recovery HTTP API', () => {
     const { accessToken } = await context.login(email);
     await askForNewEmail(accessToken, 'thief@example.com');
     const token = await mailedToken(
-      'Xác nhận email mới cho Marketplace',
+      'Xác nhận email mới cho Feria',
       'thief@example.com',
     );
     await context
@@ -588,7 +602,7 @@ describe('Identity recovery HTTP API', () => {
       .get(AccountActionsService)
       .requestEmailChange(user.id, 'later-taken@example.com', TEST_PASSWORD);
     const token = await mailedToken(
-      'Xác nhận email mới cho Marketplace',
+      'Xác nhận email mới cho Feria',
       'later-taken@example.com',
     );
     await context.register('later-taken@example.com');

@@ -117,7 +117,7 @@ describe('Identity authentication and account HTTP flows', () => {
 
   it('preserves Unicode character limits through registration, hashing and login', async () => {
     const fullName = '🙂'.repeat(100);
-    const password = '🔐'.repeat(128);
+    const password = '🔐🔑'.repeat(64);
     const registration = {
       fullName,
       email: '用户@example.com',
@@ -159,7 +159,7 @@ describe('Identity authentication and account HTTP flows', () => {
       .send({
         ...registration,
         email: 'minimum@example.com',
-        password: '🔐'.repeat(8),
+        password: '🔐🔑'.repeat(4),
       })
       .expect(201);
   });
@@ -287,6 +287,78 @@ describe('Identity authentication and account HTTP flows', () => {
     await me((await test.login(user.email)).accessToken).expect(200);
   });
 
+  it.each(['12345678', 'Password123!', 'weak@example.com'])(
+    'refuses a password that is easy to guess: %s',
+    async (password) => {
+      const refused = await test
+        .http()
+        .post('/auth/register')
+        .send({ email: 'weak@example.com', fullName: 'Weak', password })
+        .expect(400);
+      expect(refused.body.code).toBe('WEAK_PASSWORD');
+      expect(await test.prisma.user.count()).toBe(0);
+
+      const { email } = await test.register('weak@example.com');
+      const { accessToken } = await test.login(email);
+      const change = await test
+        .http()
+        .post('/user/me/change-password')
+        .auth(accessToken, { type: 'bearer' })
+        .send({ currentPassword: TEST_PASSWORD, newPassword: password })
+        .expect(400);
+      expect(change.body.code).toBe('WEAK_PASSWORD');
+      await me(accessToken).expect(200);
+    },
+  );
+
+  it('stops guesses at the current password of a signed-in account, even from new addresses', async () => {
+    const { email } = await test.register('owner@example.com');
+    const { accessToken } = await test.login(email);
+    const guess = async (
+      method: 'post' | 'delete',
+      path: string,
+      body: object,
+    ) => {
+      // What a new address gets: a fresh counter of its own.
+      await test.prisma.rateLimitBucket.deleteMany({
+        where: { key: { not: { startsWith: 'login:' } } },
+      });
+      return test
+        .http()
+        [method](path)
+        .auth(accessToken, { type: 'bearer' })
+        .send(body);
+    };
+    const change = (currentPassword: string) =>
+      guess('post', '/user/me/change-password', {
+        currentPassword,
+        newPassword: 'NewPassphrase-77',
+      });
+    const remove = (currentPassword: string) =>
+      guess('delete', '/user/me', { currentPassword });
+    const changeEmail = (currentPassword: string) =>
+      guess('post', '/user/me/change-email', {
+        currentPassword,
+        newEmail: 'next@example.com',
+      });
+
+    for (let i = 0; i < 4; i++)
+      expect((await change(`wrong-${i}`)).status).toBe(401);
+    for (let i = 0; i < 3; i++) {
+      expect((await remove(`wrong-${i}`)).status).toBe(401);
+      expect((await changeEmail(`wrong-${i}`)).status).toBe(401);
+    }
+    for (const attempt of [change, remove, changeEmail]) {
+      const blocked = await attempt(TEST_PASSWORD);
+      expect(blocked.status).toBe(429);
+      expect(blocked.body.code).toBe('TOO_MANY_PASSWORD_ATTEMPTS');
+      expect(Number(blocked.headers['retry-after'])).toBeGreaterThan(60);
+      expect(Number(blocked.headers['retry-after'])).toBeLessThanOrEqual(900);
+    }
+    // Only this counter is full: the owner can still sign in elsewhere.
+    await test.login(email);
+  });
+
   it('changes password only after current-password verification and revokes every session', async () => {
     const user = await test.register('user@example.com');
     const one = await test.login(user.email);
@@ -297,10 +369,10 @@ describe('Identity authentication and account HTTP flows', () => {
         .post('/user/me/change-password')
         .auth(one.accessToken, { type: 'bearer' })
         .send({ currentPassword, newPassword });
-    await passwordChange('wrong-password', 'NewPassword123!').expect(401);
+    await passwordChange('wrong-password', 'NewPassphrase-77').expect(401);
     await passwordChange(TEST_PASSWORD, 'short').expect(400);
     await me(one.accessToken).expect(200);
-    await passwordChange(TEST_PASSWORD, 'NewPassword123!').expect(204);
+    await passwordChange(TEST_PASSWORD, 'NewPassphrase-77').expect(204);
     for (const tokens of [one, two]) {
       await me(tokens.accessToken).expect(401);
       await refresh(tokens.refreshToken).expect(401);
@@ -311,7 +383,7 @@ describe('Identity authentication and account HTTP flows', () => {
       .send({ email: user.email, password: TEST_PASSWORD })
       .expect(401);
     await me(
-      (await test.login(user.email, 'NewPassword123!')).accessToken,
+      (await test.login(user.email, 'NewPassphrase-77')).accessToken,
     ).expect(200);
   });
 

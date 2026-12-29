@@ -12,7 +12,10 @@ export const TEST_PASSWORD = 'IdentityTestPassword123!';
 export const TEST_ACCESS_SECRET =
   'identity-test-access-secret-at-least-32-bytes';
 
-export async function createIdentityTestApp(imports: Type<unknown>[] = []) {
+export async function createIdentityTestApp(
+  imports: Type<unknown>[] = [],
+  { adminTwoFactor = 'optional' } = {},
+) {
   const database = await createTestDatabase();
   vi.stubEnv('DATABASE_URL', database.url);
   vi.stubEnv('JWT_ACCESS_SECRET', TEST_ACCESS_SECRET);
@@ -20,6 +23,8 @@ export async function createIdentityTestApp(imports: Type<unknown>[] = []) {
     'JWT_REFRESH_SECRET',
     'identity-test-refresh-secret-at-least-32-bytes',
   );
+  // Most tests are not about it; identity-two-factor.e2e-spec.ts runs with the real default.
+  vi.stubEnv('ADMIN_TWO_FACTOR', adminTwoFactor);
   vi.stubEnv('IDENTITY_MAIL_TRANSPORT', 'outbox');
   vi.stubEnv('IDENTITY_PUBLIC_APP_URL', '');
   vi.stubEnv('NODE_ENV', 'test');

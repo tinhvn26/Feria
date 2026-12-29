@@ -127,10 +127,10 @@ describe('Identity mail outbox delivery', () => {
       .send({ email })
       .expect(202);
     const queued = await context.prisma.identityMail.findFirstOrThrow({
-      where: { to: email, subject: 'Đặt lại mật khẩu Marketplace' },
+      where: { to: email, subject: 'Đặt lại mật khẩu Feria' },
     });
-    const otp = /^OTP: (\d{6})$/m.exec(queued.text)?.[1];
-    expect(otp).toMatch(/^\d{6}$/);
+    const otp = /^OTP: (\w{8})$/m.exec(queued.text)?.[1];
+    expect(otp).toHaveLength(8);
     expect(JSON.stringify(response.body)).not.toContain(otp!);
 
     await worker.flush();
@@ -225,7 +225,7 @@ describe('Identity mail outbox delivery', () => {
       .send({ email })
       .expect(202);
     const old = await context.prisma.identityMail.findFirstOrThrow({
-      where: { to: email, subject: 'Đặt lại mật khẩu Marketplace' },
+      where: { to: email, subject: 'Đặt lại mật khẩu Feria' },
     });
     const send = vi
       .spyOn(mailer, 'send')

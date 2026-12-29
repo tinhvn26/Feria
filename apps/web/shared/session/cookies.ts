@@ -1,5 +1,5 @@
+import type { TokenPair } from "@feria/contracts";
 import { tokenExp } from "./jwt";
-import type { TokenPair } from "./refresh";
 
 export const ACCESS_COOKIE = "mp_at";
 export const REFRESH_COOKIE = "mp_rt";

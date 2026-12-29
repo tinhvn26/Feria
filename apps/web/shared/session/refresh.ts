@@ -1,8 +1,4 @@
-export interface TokenPair {
-  accessToken: string;
-  refreshToken: string;
-  expiresIn: number;
-}
+import type { TokenPair } from "@feria/contracts";
 
 export type RefreshResult =
   | { kind: "ok"; tokens: TokenPair }

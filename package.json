@@ -1,0 +1,10 @@
+{
+  "name": "feria",
+  "private": true,
+  "workspaces": ["apps/*", "packages/*"],
+  "scripts": {
+    "dev:api": "npm run build -w @feria/contracts && npm run start:dev -w api",
+    "dev:web": "npm run build -w @feria/contracts && npm run dev -w web",
+    "test": "npm run build -w @feria/contracts && npm test -w api -w web"
+  }
+}

@@ -1,21 +1,8 @@
-export interface CartLine {
-  variantId: string;
-  quantity: number;
-  /** Price last seen for this variant; re-quoted whenever the cart or checkout opens. */
-  unitPriceAmount: number;
-  productSlug: string;
-  productName: string;
-  variantName: string;
-  imageUrl: string | null;
-  shopId: string | null;
-  shopName: string | null;
-}
+import { type CartLine, MAX_CART_LINES, MAX_LINE_QUANTITY } from "@feria/contracts";
 
-export const CART_KEY = "marketplate.cart.v1";
-export const MAX_LINES = 100;
-const MAX_QUANTITY = 999;
+export const CART_KEY = "marketplace.cart.v1";
 
-const clampQuantity = (quantity: number) => Math.min(MAX_QUANTITY, Math.max(1, Math.trunc(quantity)));
+export const clampQuantity = (quantity: number) => Math.min(MAX_LINE_QUANTITY, Math.max(1, Math.trunc(quantity)));
 const text = (value: unknown) => typeof value === "string";
 const textOrNull = (value: unknown) => value === null || typeof value === "string";
 
@@ -63,7 +50,7 @@ export function addLine(cart: CartLine[], line: CartLine): CartLine[] {
   if (existing) {
     return cart.map((item) => (item === existing ? { ...line, quantity: clampQuantity(existing.quantity + line.quantity) } : item));
   }
-  if (cart.length >= MAX_LINES) return cart;
+  if (cart.length >= MAX_CART_LINES) return cart;
   return [...cart, { ...line, quantity: clampQuantity(line.quantity) }];
 }
 
@@ -71,8 +58,13 @@ export function setQuantity(cart: CartLine[], variantId: string, quantity: numbe
   return cart.map((item) => (item.variantId === variantId ? { ...item, quantity: clampQuantity(quantity || 1) } : item));
 }
 
-export function removeLines(cart: CartLine[], variantIds: string[]): CartLine[] {
+export function removeLines<T extends CartLine>(cart: T[], variantIds: string[]): T[] {
   return cart.filter((item) => !variantIds.includes(item.variantId));
+}
+
+/** What a checkout orders: the ticked lines that are still sold. */
+export function chosenLines(cart: CartLine[], skipped: string[], unavailable: string[]): CartLine[] {
+  return cart.filter((line) => !skipped.includes(line.variantId) && !unavailable.includes(line.variantId));
 }
 
 export function groupByShop(cart: CartLine[]): { shopId: string | null; shopName: string | null; lines: CartLine[] }[] {
@@ -92,19 +84,18 @@ export type QuoteFn = (
 ) => Promise<{ ok: true; lines: { variantId: string; unitPriceAmount: number }[] } | { ok: false; status: number }>;
 
 export interface RequoteResult {
-  cart: CartLine[];
   changed: { variantId: string; from: number; to: number }[];
   /** Variants the catalog no longer sells; they stay in the cart but cannot be ordered. */
   unavailable: string[];
 }
 
 /**
- * Re-prices the cart from the catalog. The quote API refuses the whole request when one variant is gone
+ * Compares the cart with the catalog's current prices. The quote API refuses the whole request when one variant is gone
  * (404), so on 404 each line is quoted alone to find the broken ones. A 400 (an id that is not even a
  * UUID, e.g. tampered storage) is handled the same way.
  */
 export async function requoteCart(cart: CartLine[], quote: QuoteFn): Promise<RequoteResult> {
-  if (cart.length === 0) return { cart: [], changed: [], unavailable: [] };
+  if (cart.length === 0) return { changed: [], unavailable: [] };
   const request = (lines: CartLine[]) => quote(lines.map(({ variantId, quantity }) => ({ variantId, quantity })));
 
   const prices = new Map<string, number>();
@@ -124,12 +115,9 @@ export async function requoteCart(cart: CartLine[], quote: QuoteFn): Promise<Req
     throw new Error(`Báo giá lỗi (HTTP ${all.status})`);
   }
 
-  const changed: RequoteResult["changed"] = [];
-  const next = cart.map((line) => {
-    const price = prices.get(line.variantId);
-    if (price === undefined || price === line.unitPriceAmount) return line;
-    changed.push({ variantId: line.variantId, from: line.unitPriceAmount, to: price });
-    return { ...line, unitPriceAmount: price };
+  const changed = cart.flatMap(({ variantId, unitPriceAmount }) => {
+    const price = prices.get(variantId) ?? unitPriceAmount;
+    return price === unitPriceAmount ? [] : [{ variantId, from: unitPriceAmount, to: price }];
   });
-  return { cart: next, changed, unavailable };
+  return { changed, unavailable };
 }

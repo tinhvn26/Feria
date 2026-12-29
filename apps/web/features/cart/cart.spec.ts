@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
-import { addLine, groupByShop, parseCart, removeLines, requoteCart, setQuantity, type CartLine, type QuoteFn } from "./cart";
+import type { CartLine } from "@feria/contracts";
+import { addLine, chosenLines, groupByShop, parseCart, removeLines, requoteCart, setQuantity, type QuoteFn } from "./cart";
 
 const line = (variantId: string, extra: Partial<CartLine> = {}): CartLine => ({
   variantId,
@@ -63,6 +64,10 @@ describe("cart edits", () => {
     expect(removeLines(cart, ["A"]).map((l) => l.variantId)).toEqual(["B"]);
   });
 
+  it("orders only ticked lines that are still sold", () => {
+    expect(chosenLines([line("A"), line("B"), line("C")], ["A"], ["C"]).map((l) => l.variantId)).toEqual(["B"]);
+  });
+
   it("groups by shop in first-seen order", () => {
     const groups = groupByShop([line("A", { shopId: "s2" }), line("B", { shopId: "s1" }), line("C", { shopId: "s2" })]);
     expect(groups.map((g) => [g.shopId, g.lines.map((l) => l.variantId)])).toEqual([
@@ -73,12 +78,11 @@ describe("cart edits", () => {
 });
 
 describe("requoteCart", () => {
-  it("updates prices and reports what changed", async () => {
+  it("reports prices that changed", async () => {
     const quote: QuoteFn = async (lines) => ({ ok: true, lines: lines.map((l) => ({ variantId: l.variantId, unitPriceAmount: l.variantId === "A" ? 150000 : 100000 })) });
     const result = await requoteCart([line("A", { unitPriceAmount: 140000 }), line("B")], quote);
     expect(result.changed).toEqual([{ variantId: "A", from: 140000, to: 150000 }]);
     expect(result.unavailable).toEqual([]);
-    expect(result.cart[0].unitPriceAmount).toBe(150000);
   });
 
   it("finds the line that is no longer sold when the whole quote is refused", async () => {
@@ -87,7 +91,6 @@ describe("requoteCart", () => {
     );
     const result = await requoteCart([line("A"), line("B")], quote);
     expect(result.unavailable).toEqual(["B"]);
-    expect(result.cart.find((l) => l.variantId === "A")!.unitPriceAmount).toBe(110000);
     expect(result.changed).toEqual([{ variantId: "A", from: 100000, to: 110000 }]);
   });
 
@@ -103,7 +106,7 @@ describe("requoteCart", () => {
 
   it("skips the call for an empty cart", async () => {
     const quote = vi.fn<QuoteFn>();
-    expect(await requoteCart([], quote)).toEqual({ cart: [], changed: [], unavailable: [] });
+    expect(await requoteCart([], quote)).toEqual({ changed: [], unavailable: [] });
     expect(quote).not.toHaveBeenCalled();
   });
 });

@@ -55,10 +55,7 @@ export async function changeEmail(_state: FormState, form: FormData): Promise<Fo
     body: { newEmail, currentPassword: field(form, "currentPassword") },
   });
   if (!result.ok) return { error: errorMessage(result, "email"), values: { newEmail } };
-  // The new address starts unverified and the API sends nothing on its own.
-  await api("/auth/verification/request", { method: "POST", body: { email: newEmail }, auth: false });
-  refresh();
-  return { success: `Email đã đổi thành ${newEmail}. Kiểm tra hộp thư mới để xác minh.` };
+  return { success: `Đã gửi liên kết xác nhận tới ${newEmail}. Email chỉ đổi sau khi bạn bấm liên kết đó trong 15 phút.` };
 }
 
 export async function deleteAccount(_state: FormState, form: FormData): Promise<FormState> {

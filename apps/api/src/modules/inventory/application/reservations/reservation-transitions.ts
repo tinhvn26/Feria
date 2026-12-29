@@ -1,14 +1,8 @@
 import type { ReservationResult } from '../../contracts/inventory.types.js';
-import {
-  confirmReservation,
-  releaseReservation,
-  shipReservationWarehouse,
-} from '../../domain/entities/reservation.js';
 import type {
   Reservation,
   ReservationLine,
 } from '../../domain/entities/reservation.js';
-import { releaseStock, shipStock } from '../../domain/entities/stock.js';
 import { stockMovement } from '../../domain/entities/stock-movement.js';
 import type { StockMovementType } from '../../domain/entities/stock-movement.js';
 import {
@@ -31,7 +25,7 @@ export async function confirmReservationIn(
   now: Date,
 ): Promise<ReservationResult> {
   const current = await load(tx, reservationId);
-  const next = confirmReservation(current, now);
+  const next = current.confirm(now);
   if (next === current) return toReservationResult(current);
   return toReservationResult(await tx.reservations.save(next, current.version));
 }
@@ -48,7 +42,7 @@ export async function releaseReservationIn(
     current.lines.some((line) => line.shippedAt !== null)
   )
     throw new ReservationStateError('Một phần hàng giữ đã được giao');
-  const { reservation, released } = releaseReservation(current, now);
+  const { reservation, released } = current.release(now);
   if (reservation === current) return toReservationResult(current);
   await giveBackStock(
     tx,
@@ -71,15 +65,11 @@ export async function shipReservationIn(
 ): Promise<ReservationResult> {
   const warehouse = inventoryId(warehouseId, 'mã kho');
   const current = await load(tx, reservationId);
-  const { reservation, shipped } = shipReservationWarehouse(
-    current,
-    warehouse,
-    now,
-  );
+  const { reservation, shipped } = current.shipWarehouse(warehouse, now);
   const stocks = await loadStocks(tx, shipped);
   await tx.stocks.saveAll(
     shipped.map(({ stockId, quantity }) =>
-      shipStock(stocks.get(stockId)!, quantity, now),
+      stocks.get(stockId)!.ship(quantity, now),
     ),
   );
   await tx.stocks.appendMovements(
@@ -111,7 +101,7 @@ export async function giveBackStock(
   const stocks = await loadStocks(tx, lines);
   await tx.stocks.saveAll(
     lines.map(({ stockId, quantity }) =>
-      releaseStock(stocks.get(stockId)!, quantity, now),
+      stocks.get(stockId)!.release(quantity, now),
     ),
   );
   await tx.stocks.appendMovements(

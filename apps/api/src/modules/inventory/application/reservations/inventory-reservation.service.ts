@@ -5,13 +5,7 @@ import type {
   ReservationResult,
   ReserveStockRequest,
 } from '../../contracts/inventory.types.js';
-import {
-  createReservation,
-  expireReservation,
-  isReservationExpired,
-} from '../../domain/entities/reservation.js';
-import type { Reservation } from '../../domain/entities/reservation.js';
-import { reserveStock } from '../../domain/entities/stock.js';
+import { Reservation } from '../../domain/entities/reservation.js';
 import { stockMovement } from '../../domain/entities/stock-movement.js';
 import {
   IdempotencyConflictError,
@@ -85,10 +79,10 @@ export class InventoryReservationService implements InventoryReservations {
         );
         await tx.stocks.saveAll(
           allocations.map(({ stockId, quantity }) =>
-            reserveStock(stocks.get(stockId)!, quantity, now),
+            stocks.get(stockId)!.reserve(quantity, now),
           ),
         );
-        const reservation = createReservation({
+        const reservation = Reservation.create({
           id: this.ids.next(),
           idempotencyKey: input.idempotencyKey,
           requestHash,
@@ -157,9 +151,8 @@ export class InventoryReservationService implements InventoryReservations {
           this.unitOfWork.run(async (tx) => {
             const current = await tx.reservations.findById(id);
             const now = this.clock.now();
-        
-            if (!current || !isReservationExpired(current, now)) return false;
-            const { reservation, released } = expireReservation(current, now);
+            if (!current?.isExpired(now)) return false;
+            const { reservation, released } = current.expire(now);
             await giveBackStock(
               tx,
               released,
@@ -200,7 +193,9 @@ export class InventoryReservationService implements InventoryReservations {
     const lines = request.lines.map((line) => {
       const variantId = inventoryId(line?.variantId, 'mã biến thể');
       if (seen.has(variantId))
-        throw new InventoryValidationError('Biến thể bị trùng trong yêu cầu giữ hàng');
+        throw new InventoryValidationError(
+          'Biến thể bị trùng trong yêu cầu giữ hàng',
+        );
       seen.add(variantId);
       return {
         variantId,
@@ -211,7 +206,10 @@ export class InventoryReservationService implements InventoryReservations {
     return { idempotencyKey, reference, lines };
   }
 
-  private replay(existing: Reservation, requestHash: string): ReservationResult {
+  private replay(
+    existing: Reservation,
+    requestHash: string,
+  ): ReservationResult {
     if (existing.requestHash !== requestHash)
       throw new IdempotencyConflictError();
     return toReservationResult(existing);

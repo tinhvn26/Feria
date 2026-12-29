@@ -1,5 +1,4 @@
 import { InventoryValidationError } from '../../domain/errors/inventory.errors.js';
-import { availableQuantity } from '../../domain/entities/stock.js';
 import type { Stock } from '../../domain/entities/stock.js';
 import type { Warehouse } from '../../domain/entities/warehouse.js';
 
@@ -25,7 +24,7 @@ export interface StockResult {
 export type WarehouseResult = Warehouse;
 
 export function toStockResult(stock: Stock): StockResult {
-  return { ...stock, available: availableQuantity(stock) };
+  return { ...stock.toSnapshot(), available: stock.available };
 }
 
 export function normalizePaging(page: number, limit: number) {

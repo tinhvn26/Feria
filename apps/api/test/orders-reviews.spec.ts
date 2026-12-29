@@ -2,8 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import type { OrderActor } from '../src/modules/orders/application/ports/order-unit-of-work.js';
 import { OrderReviewService } from '../src/modules/orders/application/reviews/order-review.service.js';
 import {
-  placeOrder,
-  type Order,
+  Order,
   type OrderStatus,
 } from '../src/modules/orders/domain/entities/order.js';
 import { reviewerName } from '../src/modules/orders/domain/entities/order-review.js';
@@ -20,8 +19,12 @@ const now = new Date('2026-12-09T00:00:00.000Z');
 const buyer: OrderActor = { userId: 'buyer-1', role: 'CUSTOMER' };
 const stranger: OrderActor = { userId: 'buyer-2', role: 'CUSTOMER' };
 
-function order(id: string, status: OrderStatus, variants = ['v1', 'v2']): Order {
-  const placed = placeOrder({
+function order(
+  id: string,
+  status: OrderStatus,
+  variants = ['v1', 'v2'],
+): Order {
+  const placed = Order.place({
     id,
     checkoutId: `checkout-${id}`,
     buyerId: buyer.userId,
@@ -47,7 +50,7 @@ function order(id: string, status: OrderStatus, variants = ['v1', 'v2']): Order 
     note: null,
     now,
   });
-  return { ...placed, status };
+  return Order.restore({ ...placed.toSnapshot(), status });
 }
 
 describe('OrderReviewService', () => {
@@ -116,9 +119,9 @@ describe('OrderReviewService', () => {
     await expect(
       reviews.review('o1', { variantId: 'v1', rating: 5 }, stranger),
     ).rejects.toBeInstanceOf(OrderNotFoundError);
-    await expect(
-      reviews.listForOrder('o1', stranger),
-    ).rejects.toBeInstanceOf(OrderNotFoundError);
+    await expect(reviews.listForOrder('o1', stranger)).rejects.toBeInstanceOf(
+      OrderNotFoundError,
+    );
     await expect(
       reviews.review('o1', { variantId: 'v9', rating: 5 }, buyer),
     ).rejects.toBeInstanceOf(OrderNotFoundError);
@@ -144,7 +147,11 @@ describe('OrderReviewService', () => {
 
   it('treats a blank comment as no comment', async () => {
     expect(
-      await reviews.review('o1', { variantId: 'v1', rating: 4, comment: '   ' }, buyer),
+      await reviews.review(
+        'o1',
+        { variantId: 'v1', rating: 4, comment: '   ' },
+        buyer,
+      ),
     ).toMatchObject({ comment: null });
   });
 

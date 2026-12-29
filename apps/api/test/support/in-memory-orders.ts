@@ -4,7 +4,7 @@ import type {
   OrderUnitOfWork,
 } from '../../src/modules/orders/application/ports/order-unit-of-work.js';
 import type { OrderReview } from '../../src/modules/orders/domain/entities/order-review.js';
-import type { Order } from '../../src/modules/orders/domain/entities/order.js';
+import { Order } from '../../src/modules/orders/domain/entities/order.js';
 import {
   OrderConflictError,
   OrderVersionConflictError,
@@ -59,7 +59,7 @@ export class InMemoryOrders implements OrderUnitOfWork {
           return {
             checkout,
             orders: [...state.orders.values()]
-              .filter((o) => o.checkoutId === checkout.id)
+              .filter((o) => o.toSnapshot().checkoutId === checkout.id)
               .sort((a, b) => (a.id < b.id ? -1 : 1)),
           };
         },
@@ -86,7 +86,8 @@ export class InMemoryOrders implements OrderUnitOfWork {
             )
             .sort(
               (a, b) =>
-                b.createdAt.getTime() - a.createdAt.getTime() ||
+                b.toSnapshot().createdAt.getTime() -
+                  a.toSnapshot().createdAt.getTime() ||
                 (a.id < b.id ? 1 : a.id > b.id ? -1 : 0),
             );
           return {
@@ -97,7 +98,10 @@ export class InMemoryOrders implements OrderUnitOfWork {
         async save(order, expectedVersion) {
           if (state.orders.get(order.id)?.version !== expectedVersion)
             throw new OrderVersionConflictError();
-          const saved = { ...order, version: expectedVersion + 1 };
+          const saved = Order.restore({
+            ...order.toSnapshot(),
+            version: expectedVersion + 1,
+          });
           state.orders.set(saved.id, saved);
           return saved;
         },

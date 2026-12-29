@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { OrderStateError, OrderValidationError } from '../errors/order.errors.js';
 import {
-  cancelOrder,
-  confirmOrder,
-  deliverOrder,
-  MAX_ORDER_AMOUNT,
-  placeOrder,
-  shipOrder,
-  type OrderLine,
-} from './order.js';
+  OrderStateError,
+  OrderValidationError,
+} from '../errors/order.errors.js';
+import { MAX_ORDER_AMOUNT, Order, type OrderLine } from './order.js';
 
 const now = new Date('2026-11-28T10:00:00.000Z');
 const later = new Date('2026-11-28T11:00:00.000Z');
@@ -25,7 +20,7 @@ const line = (quantity: number, unit: number): OrderLine => ({
   productVersion: 1,
 });
 const placed = () =>
-  placeOrder({
+  Order.place({
     id: 'o1',
     checkoutId: 'c1',
     buyerId: 'b1',
@@ -43,19 +38,20 @@ const placed = () =>
 
 describe('order entity', () => {
   it('places an order with the line total as subtotal', () => {
-    const order = placed();
-    expect(order.subtotalAmount).toBe(305000);
-    expect(order.status).toBe('PLACED');
-    expect(order.version).toBe(0);
-    expect(order.confirmedAt).toBeNull();
-    expect(order.shippedAt).toBeNull();
-    expect(order.deliveredAt).toBeNull();
-    expect(order.cancelledAt).toBeNull();
+    expect(placed().toSnapshot()).toMatchObject({
+      subtotalAmount: 305000,
+      status: 'PLACED',
+      version: 0,
+      confirmedAt: null,
+      shippedAt: null,
+      deliveredAt: null,
+      cancelledAt: null,
+    });
   });
 
   it('rejects a total the database cannot store', () => {
     const place = (lines: OrderLine[]) =>
-      placeOrder({
+      Order.place({
         id: 'o1',
         checkoutId: 'c1',
         buyerId: 'b1',
@@ -70,7 +66,7 @@ describe('order entity', () => {
         note: null,
         now,
       });
-    expect(place([line(1, MAX_ORDER_AMOUNT)]).subtotalAmount).toBe(
+    expect(place([line(1, MAX_ORDER_AMOUNT)]).toSnapshot().subtotalAmount).toBe(
       MAX_ORDER_AMOUNT,
     );
     expect(() => place([line(1, MAX_ORDER_AMOUNT), line(1, 1)])).toThrow(
@@ -80,44 +76,57 @@ describe('order entity', () => {
   });
 
   it('walks the happy path', () => {
-    const confirmed = confirmOrder(placed(), later);
-    const shipped = shipOrder(confirmed, later);
-    const delivered = deliverOrder(shipped, later);
-    expect(delivered.status).toBe('DELIVERED');
-    expect(delivered.confirmedAt).toEqual(later);
-    expect(delivered.shippedAt).toEqual(later);
-    expect(delivered.deliveredAt).toEqual(later);
-    expect(delivered.version).toBe(0);
+    const delivered = placed().confirm(later).ship(later).deliver(later);
+    expect(delivered.toSnapshot()).toMatchObject({
+      status: 'DELIVERED',
+      confirmedAt: later,
+      shippedAt: later,
+      deliveredAt: later,
+      version: 0,
+    });
   });
 
   it('repeating a transition is a no-op', () => {
-    const confirmed = confirmOrder(placed(), later);
-    expect(confirmOrder(confirmed, later)).toBe(confirmed);
-    const cancelled = cancelOrder(placed(), 'BUYER', null, later);
-    expect(cancelOrder(cancelled, 'BUYER', null, later)).toBe(cancelled);
+    const confirmed = placed().confirm(later);
+    expect(confirmed.confirm(later)).toBe(confirmed);
+    const cancelled = placed().cancel('BUYER', null, later);
+    expect(cancelled.cancel('BUYER', null, later)).toBe(cancelled);
   });
 
   it('rejects invalid transitions', () => {
     const order = placed();
-    const confirmed = confirmOrder(order, later);
-    const shipped = shipOrder(confirmed, later);
-    const cancelled = cancelOrder(order, 'BUYER', null, later);
-    expect(() => shipOrder(order, later)).toThrow(OrderStateError);
-    expect(() => deliverOrder(confirmed, later)).toThrow(OrderStateError);
-    expect(() => cancelOrder(shipped, 'SELLER', null, later)).toThrow(
+    const confirmed = order.confirm(later);
+    const shipped = confirmed.ship(later);
+    const cancelled = order.cancel('BUYER', null, later);
+    expect(() => order.ship(later)).toThrow(OrderStateError);
+    expect(() => confirmed.deliver(later)).toThrow(OrderStateError);
+    expect(() => shipped.cancel('SELLER', null, later)).toThrow(
       OrderStateError,
     );
-    expect(() => confirmOrder(cancelled, later)).toThrow(OrderStateError);
+    expect(() => cancelled.confirm(later)).toThrow(OrderStateError);
   });
 
   it('lets only sellers and admins cancel a confirmed order', () => {
-    const confirmed = confirmOrder(placed(), later);
-    expect(() => cancelOrder(confirmed, 'BUYER', null, later)).toThrow(
+    const confirmed = placed().confirm(later);
+    expect(() => confirmed.cancel('BUYER', null, later)).toThrow(
       OrderStateError,
     );
-    const cancelled = cancelOrder(confirmed, 'SELLER', 'out of stock', later);
-    expect(cancelled.status).toBe('CANCELLED');
-    expect(cancelled.cancelledBy).toBe('SELLER');
-    expect(cancelled.cancelReason).toBe('out of stock');
+    const cancelled = confirmed.cancel('SELLER', 'out of stock', later);
+    expect(cancelled.toSnapshot()).toMatchObject({
+      status: 'CANCELLED',
+      cancelledBy: 'SELLER',
+      cancelReason: 'out of stock',
+    });
+  });
+
+  it('changes only through its methods, and leaves the previous order as it was', () => {
+    const order = placed();
+    order.confirm(later);
+    order.toSnapshot().lines[0].quantity = 99;
+    expect(order.status).toBe('PLACED');
+    expect(order.lines[0].quantity).toBe(2);
+    // @ts-expect-error A copy with another status is not an Order.
+    const forged: Order = { ...order.toSnapshot(), status: 'DELIVERED' };
+    expect(forged).not.toBeInstanceOf(Order);
   });
 });

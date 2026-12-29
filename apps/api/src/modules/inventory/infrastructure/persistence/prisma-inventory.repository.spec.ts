@@ -20,7 +20,7 @@ import { InventoryReservationService } from '../../application/reservations/inve
 import { InventoryStockService } from '../../application/stock/inventory-stock.service.js';
 import { InventoryWarehouseService } from '../../application/warehouses/inventory-warehouse.service.js';
 import { reservationsInTransaction } from '../../contracts/inventory.persistence.js';
-import { createStock } from '../../domain/entities/stock.js';
+import { Stock } from '../../domain/entities/stock.js';
 import { createWarehouse } from '../../domain/entities/warehouse.js';
 import {
   InsufficientStockError,
@@ -222,15 +222,15 @@ describe('Prisma inventory adapters', () => {
     it('turns a lost compare-and-set and a duplicate insert into retryable conflicts', async () => {
       const [w] = await setup([['HN', 1, 5]]);
       const [row] = await stockRows();
-      const stock = { ...row, updatedAt: start };
-      await unitOfWork.run((tx) => tx.stocks.save({ ...stock, onHand: 6 }, 1));
+      const stock = Stock.restore(row);
+      await unitOfWork.run((tx) => tx.stocks.save(stock.receive(1, start), 1));
       await expect(
-        unitOfWork.run((tx) => tx.stocks.save({ ...stock, onHand: 7 }, 1)),
+        unitOfWork.run((tx) => tx.stocks.save(stock.receive(2, start), 1)),
       ).rejects.toThrow(InventoryVersionConflictError);
       await expect(
         unitOfWork.run((tx) =>
           tx.stocks.insert(
-            createStock({
+            Stock.create({
               id: randomUUID(),
               warehouseId: w.id,
               variantId: 'v1',
@@ -245,7 +245,7 @@ describe('Prisma inventory adapters', () => {
       await expect(
         unitOfWork.run((tx) =>
           tx.stocks.insert(
-            createStock({
+            Stock.create({
               id: randomUUID(),
               warehouseId: 'nope',
               variantId: 'v1',
@@ -652,15 +652,16 @@ describe('Prisma inventory adapters', () => {
       });
       await prisma.inventoryStock.createMany({
         data: variants.flatMap((variantId) =>
-          warehouses.map((warehouse) => ({
-            ...createStock({
+          warehouses.map((warehouse) =>
+            Stock.create({
               id: randomUUID(),
               warehouseId: warehouse.id,
               variantId,
               now: start,
-            }),
-            onHand: 1,
-          })),
+            })
+              .receive(1, start)
+              .toSnapshot(),
+          ),
         ),
       });
       const service = reservations();

@@ -5,7 +5,7 @@ import type {
   StockRepository,
   StockScopeFilter,
 } from '../../application/ports/stock.repository.js';
-import type { Stock } from '../../domain/entities/stock.js';
+import { Stock } from '../../domain/entities/stock.js';
 import type {
   StockMovement,
   StockMovementRecord,
@@ -45,13 +45,14 @@ export class PrismaStockRepository implements StockRepository {
 
   async insert(stock: Stock): Promise<void> {
     try {
-      await this.db.inventoryStock.create({ data: stock });
+      await this.db.inventoryStock.create({ data: stock.toSnapshot() });
     } catch (error) {
       translateStorageError(error);
     }
   }
 
-  async save(stock: Stock, expectedVersion: number): Promise<Stock> {
+  async save(next: Stock, expectedVersion: number): Promise<Stock> {
+    const stock = next.toSnapshot();
     const updated = await this.db.inventoryStock.updateMany({
       where: { id: stock.id, version: expectedVersion },
       data: {
@@ -71,10 +72,12 @@ export class PrismaStockRepository implements StockRepository {
 
   async saveAll(stocks: readonly Stock[]): Promise<void> {
     if (stocks.length === 0) return;
-    const rows = stocks.map(
-      (s) =>
-        Prisma.sql`(${s.id}, ${s.version}::int, ${s.onHand}::int, ${s.reserved}::int, ${s.updatedAt.toISOString()}::timestamp)`,
-    );
+    const rows = stocks
+      .map((stock) => stock.toSnapshot())
+      .map(
+        (s) =>
+          Prisma.sql`(${s.id}, ${s.version}::int, ${s.onHand}::int, ${s.reserved}::int, ${s.updatedAt.toISOString()}::timestamp)`,
+      );
     const updated = await this.db.$executeRaw`
       UPDATE "InventoryStock" AS s
       SET "onHand" = v."onHand", "reserved" = v."reserved", "updatedAt" = v."updatedAt", "version" = s."version" + 1
@@ -84,7 +87,9 @@ export class PrismaStockRepository implements StockRepository {
     if (updated !== stocks.length) throw new InventoryVersionConflictError();
   }
 
-  async findCandidates(variantIds: readonly string[]): Promise<StockCandidate[]> {
+  async findCandidates(
+    variantIds: readonly string[],
+  ): Promise<StockCandidate[]> {
     await this.db.$executeRaw`
       SELECT 1 FROM "InventoryStock" WHERE "variantId" IN (${Prisma.join([...variantIds])}) ORDER BY "id" FOR UPDATE
     `;
@@ -100,7 +105,7 @@ export class PrismaStockRepository implements StockRepository {
         variantId: stock.variantId,
         warehousePriority: warehouse.priority,
         warehouseActive: warehouse.isActive,
-        available: stock.onHand - stock.reserved,
+        available: stock.available,
         stock,
       };
     });
@@ -186,6 +191,6 @@ export class PrismaStockRepository implements StockRepository {
   }
 
   private toStock(row: PrismaStock): Stock {
-    return { ...row };
+    return Stock.restore(row);
   }
 }

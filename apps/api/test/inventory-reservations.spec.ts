@@ -7,6 +7,7 @@ import {
   InventoryVersionConflictError,
   ReservationStateError,
 } from '../src/modules/inventory/domain/errors/inventory.errors.js';
+import { Stock } from '../src/modules/inventory/domain/entities/stock.js';
 import { InMemoryInventory } from './support/in-memory-inventory.js';
 
 const start = new Date('2026-11-22T00:00:00.000Z');
@@ -44,15 +45,18 @@ describe('InventoryReservationService', () => {
       ['wa', 5],
       ['wb', 4],
     ] as const)
-      store.stocks.set(`stock-${warehouseId}`, {
-        id: `stock-${warehouseId}`,
-        warehouseId,
-        variantId: 'v1',
-        onHand,
-        reserved: 0,
-        version: 0,
-        updatedAt: start,
-      });
+      store.stocks.set(
+        `stock-${warehouseId}`,
+        Stock.restore({
+          id: `stock-${warehouseId}`,
+          warehouseId,
+          variantId: 'v1',
+          onHand,
+          reserved: 0,
+          version: 0,
+          updatedAt: start,
+        }),
+      );
     quote = vi.fn(async () => ({}));
     service = new InventoryReservationService(
       store,
@@ -223,7 +227,10 @@ describe('InventoryReservationService', () => {
     store.beforeStockSave = () => {
       if (interfered) return;
       interfered = true;
-      store.stocks.set('stock-wa', { ...stockOf('wa'), version: 7 });
+      store.stocks.set(
+        'stock-wa',
+        Stock.restore({ ...stockOf('wa').toSnapshot(), version: 7 }),
+      );
     };
     expect((await reserve(2)).status).toBe('ACTIVE');
     expect(store.reservations.size).toBe(1);
@@ -231,10 +238,13 @@ describe('InventoryReservationService', () => {
 
   it('gives up after repeated conflicts without leaving partial holds', async () => {
     store.beforeStockSave = () =>
-      store.stocks.set('stock-wa', {
-        ...stockOf('wa'),
-        version: stockOf('wa').version + 1,
-      });
+      store.stocks.set(
+        'stock-wa',
+        Stock.restore({
+          ...stockOf('wa').toSnapshot(),
+          version: stockOf('wa').version + 1,
+        }),
+      );
     await expect(reserve(2)).rejects.toThrow(InventoryVersionConflictError);
     expect(store.reservations.size).toBe(0);
     expect(store.movements).toHaveLength(0);

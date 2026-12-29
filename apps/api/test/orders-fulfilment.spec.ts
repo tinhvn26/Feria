@@ -7,7 +7,7 @@ import {
   type FulfilmentScope,
 } from '../src/modules/orders/application/fulfilment/order-fulfilment.service.js';
 import type { OrderActor } from '../src/modules/orders/application/ports/order-unit-of-work.js';
-import { confirmOrder } from '../src/modules/orders/domain/entities/order.js';
+import { Order } from '../src/modules/orders/domain/entities/order.js';
 import {
   OrderAccessDeniedError,
   OrderNotFoundError,
@@ -368,10 +368,13 @@ describe('Order buyer and fulfilment services', () => {
   it('rejects a version that changed before the write transaction', async () => {
     const { order } = await place();
     store.beforeNextRun = () =>
-      store.orders.set(order.id, {
-        ...store.orders.get(order.id)!,
-        version: 1,
-      });
+      store.orders.set(
+        order.id,
+        Order.restore({
+          ...store.orders.get(order.id)!.toSnapshot(),
+          version: 1,
+        }),
+      );
 
     await expect(
       fulfilment.confirm(s1, order.id, { version: 0 }, seller),
@@ -395,10 +398,13 @@ describe('Order buyer and fulfilment services', () => {
   it('keeps the stock when a confirm wins the race against a cancel', async () => {
     const { order, reservationId } = await place();
     store.beforeNextRun = () =>
-      store.orders.set(order.id, {
-        ...confirmOrder(store.orders.get(order.id)!, now),
-        version: 1,
-      });
+      store.orders.set(
+        order.id,
+        Order.restore({
+          ...store.orders.get(order.id)!.confirm(now).toSnapshot(),
+          version: 1,
+        }),
+      );
 
     await expect(
       buyers.cancel(order.id, { version: 0 }, buyer),
@@ -442,10 +448,13 @@ describe('Order buyer and fulfilment services', () => {
   it('answers a double click that lands inside the write transaction', async () => {
     const { order } = await place();
     store.beforeNextRun = () =>
-      store.orders.set(order.id, {
-        ...confirmOrder(store.orders.get(order.id)!, now),
-        version: 1,
-      });
+      store.orders.set(
+        order.id,
+        Order.restore({
+          ...store.orders.get(order.id)!.confirm(now).toSnapshot(),
+          version: 1,
+        }),
+      );
 
     expect(
       await fulfilment.confirm(s1, order.id, { version: 0 }, seller),

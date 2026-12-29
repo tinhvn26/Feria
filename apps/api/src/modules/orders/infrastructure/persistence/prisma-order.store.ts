@@ -6,10 +6,10 @@ import type {
   OrderListQuery,
   OrderStore,
 } from '../../application/ports/order-unit-of-work.js';
-import type {
+import {
   Order,
-  OrderCanceller,
-  OrderStatus,
+  type OrderCanceller,
+  type OrderStatus,
 } from '../../domain/entities/order.js';
 import { OrderVersionConflictError } from '../../domain/errors/order.errors.js';
 
@@ -19,7 +19,7 @@ const withLines = {
 type OrderRow = Prisma.OrderGetPayload<{ include: typeof withLines }>;
 
 function toOrder(row: OrderRow): Order {
-  return {
+  return Order.restore({
     id: row.id,
     checkoutId: row.checkoutId,
     buyerId: row.buyerId,
@@ -55,7 +55,7 @@ function toOrder(row: OrderRow): Order {
     shippedAt: row.shippedAt,
     deliveredAt: row.deliveredAt,
     cancelledAt: row.cancelledAt,
-  };
+  });
 }
 
 export class PrismaOrderStore implements OrderStore {
@@ -73,7 +73,7 @@ export class PrismaOrderStore implements OrderStore {
 
   async insertCheckout(checkout: OrderCheckoutRecord, orders: Order[]) {
     await this.db.orderCheckout.create({ data: checkout });
-    for (const order of orders)
+    for (const order of orders.map((placed) => placed.toSnapshot()))
       await this.db.order.create({
         data: {
           id: order.id,
@@ -133,7 +133,8 @@ export class PrismaOrderStore implements OrderStore {
     return { items: rows.map(toOrder), total };
   }
 
-  async save(order: Order, expectedVersion: number) {
+  async save(next: Order, expectedVersion: number) {
+    const order = next.toSnapshot();
     const { count } = await this.db.order.updateMany({
       where: { id: order.id, version: expectedVersion },
       data: {
@@ -149,6 +150,6 @@ export class PrismaOrderStore implements OrderStore {
       },
     });
     if (count !== 1) throw new OrderVersionConflictError();
-    return { ...order, version: expectedVersion + 1 };
+    return Order.restore({ ...order, version: expectedVersion + 1 });
   }
 }

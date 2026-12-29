@@ -5,13 +5,7 @@ import {
   ShopUnavailableError,
   type ShopAccess,
 } from '../../../shops/contracts/shops.api.js';
-import {
-  cancelOrder,
-  confirmOrder,
-  deliverOrder,
-  shipOrder,
-  type Order,
-} from '../../domain/entities/order.js';
+import type { Order } from '../../domain/entities/order.js';
 import { OrderAccessDeniedError } from '../../domain/errors/order.errors.js';
 import {
   cancelReason,
@@ -89,7 +83,7 @@ export class OrderFulfilmentService {
     actor: OrderActor,
   ): Promise<OrderView> {
     return this.change(scope, id, input.version, actor, {
-      next: confirmOrder,
+      next: (order, now) => order.confirm(now),
       stock: (reservations, order) =>
         reservations.confirm(order.reservationId),
     });
@@ -102,7 +96,7 @@ export class OrderFulfilmentService {
     actor: OrderActor,
   ): Promise<OrderView> {
     return this.change(scope, id, input.version, actor, {
-      next: shipOrder,
+      next: (order, now) => order.ship(now),
       stock: async (reservations, order) => {
         const { allocations } = await reservations.get(order.reservationId);
         // Orders shipped before stock shared this transaction may be half shipped.
@@ -122,7 +116,7 @@ export class OrderFulfilmentService {
     actor: OrderActor,
   ): Promise<OrderView> {
     return this.change(scope, id, input.version, actor, {
-      next: deliverOrder,
+      next: (order, now) => order.deliver(now),
       stock: async () => undefined,
     });
   }
@@ -137,7 +131,7 @@ export class OrderFulfilmentService {
       scope.kind === 'shop' && actor.role !== 'ADMIN' ? 'SELLER' : 'ADMIN';
     return this.change(scope, id, input.version, actor, {
       next: (order, now) =>
-        cancelOrder(order, by, cancelReason(input.reason, true), now),
+        order.cancel(by, cancelReason(input.reason, true), now),
       stock: (reservations, order) =>
         releaseForCancel(reservations, order.reservationId),
     });

@@ -8,11 +8,7 @@ import {
   type InventoryReservations,
   ReservationStateError,
 } from '../../../inventory/contracts/inventory.api.js';
-import {
-  placeOrder,
-  type Order,
-  type ShippingAddress,
-} from '../../domain/entities/order.js';
+import { Order, type ShippingAddress } from '../../domain/entities/order.js';
 import {
   OrderAccessDeniedError,
   OrderIdempotencyConflictError,
@@ -100,7 +96,7 @@ export class OrderCheckoutService {
         });
         held.push(reservation.reservationId);
         orders.push(
-          placeOrder({
+          Order.place({
             id,
             checkoutId: checkout.id,
             buyerId: actor.userId,

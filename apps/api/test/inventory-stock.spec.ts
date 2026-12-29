@@ -70,6 +70,11 @@ describe('Inventory warehouses and stock', () => {
     availability = new InventoryAvailabilityService(store);
   });
 
+  const reserveUnits = (stockId: string, quantity: number) =>
+    store.stocks.set(
+      stockId,
+      store.stocks.get(stockId)!.reserve(quantity, start),
+    );
   const warehouse = (code: string, scope = shop, priority = 100) =>
     warehouses.create(
       scope,
@@ -270,10 +275,7 @@ describe('Inventory warehouses and stock', () => {
     it('adjusts with the expected version and never below reserved units', async () => {
       const w = await warehouse('hn');
       const current = await receive(w.id, 'v1', 10);
-      store.stocks.set(current.id, {
-        ...store.stocks.get(current.id)!,
-        reserved: 6,
-      });
+      reserveUnits(current.id, 6);
       const adjust = (quantityDelta: number, version: number) =>
         stock.adjust(
           shop,
@@ -353,10 +355,7 @@ describe('Inventory warehouses and stock', () => {
       const a = await warehouse('a');
       const b = await warehouse('b');
       const source = await receive(a.id, 'v1', 10);
-      store.stocks.set(source.id, {
-        ...store.stocks.get(source.id)!,
-        reserved: 8,
-      });
+      reserveUnits(source.id, 8);
       const before = [...store.stocks.values()];
       const movements = store.movements.length;
 
@@ -466,7 +465,7 @@ describe('Inventory warehouses and stock', () => {
     it('counts available units, not on-hand', async () => {
       const a = await warehouse('a');
       const s = await receive(a.id, 'v1', 2);
-      store.stocks.set(s.id, { ...store.stocks.get(s.id)!, reserved: 2 });
+      reserveUnits(s.id, 2);
       expect(await availability.check(['v1'])).toEqual([
         { variantId: 'v1', inStock: false },
       ]);

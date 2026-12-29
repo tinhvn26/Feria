@@ -26,7 +26,7 @@ export interface OrderLine {
   productVersion: number;
 }
 
-export interface Order {
+export interface OrderSnapshot {
   id: string;
   checkoutId: string;
   buyerId: string;
@@ -51,91 +51,134 @@ export interface Order {
 
 export const MAX_ORDER_AMOUNT = 2_147_483_647;
 
-export function placeOrder(input: {
-  id: string;
-  checkoutId: string;
-  buyerId: string;
-  shopId: string | null;
-  reservationId: string;
-  lines: OrderLine[];
-  shippingAddress: ShippingAddress;
-  note: string | null;
-  now: Date;
-}): Order {
-  const { now, ...rest } = input;
-  if (rest.lines.length === 0)
-    throw new OrderValidationError('Đơn hàng phải có ít nhất một dòng');
-  const subtotalAmount = rest.lines.reduce(
-    (sum, line) => sum + line.lineTotalAmount,
-    0,
-  );
-  // Amounts are stored as 32-bit integers.
-  if (subtotalAmount > MAX_ORDER_AMOUNT)
-    throw new OrderValidationError(
-      'Tổng tiền đơn hàng vượt quá mức cho phép; hãy chia thành nhiều đơn',
-    );
+function copy(snapshot: OrderSnapshot): OrderSnapshot {
   return {
-    ...rest,
-    status: 'PLACED',
-    subtotalAmount,
-    currency: 'VND',
-    cancelReason: null,
-    cancelledBy: null,
-    version: 0,
-    createdAt: new Date(now),
-    updatedAt: new Date(now),
-    confirmedAt: null,
-    shippedAt: null,
-    deliveredAt: null,
-    cancelledAt: null,
+    ...snapshot,
+    lines: snapshot.lines.map((line) => ({ ...line })),
+    shippingAddress: { ...snapshot.shippingAddress },
   };
 }
 
-function advance(
-  order: Order,
-  from: OrderStatus,
-  to: OrderStatus,
-  stamp: 'confirmedAt' | 'shippedAt' | 'deliveredAt',
-  now: Date,
-): Order {
-  if (order.status === to) return order;
-  if (order.status !== from)
-    throw new OrderStateError(`Chỉ đơn hàng ở trạng thái ${from} mới chuyển được sang ${to}`);
-  return {
-    ...order,
-    status: to,
-    [stamp]: new Date(now),
-    updatedAt: new Date(now),
-  };
-}
+export class Order {
+  private constructor(private readonly snapshot: Readonly<OrderSnapshot>) {}
 
-export const confirmOrder = (order: Order, now: Date) =>
-  advance(order, 'PLACED', 'CONFIRMED', 'confirmedAt', now);
-export const shipOrder = (order: Order, now: Date) =>
-  advance(order, 'CONFIRMED', 'SHIPPED', 'shippedAt', now);
-export const deliverOrder = (order: Order, now: Date) =>
-  advance(order, 'SHIPPED', 'DELIVERED', 'deliveredAt', now);
-
-export function cancelOrder(
-  order: Order,
-  by: OrderCanceller,
-  reason: string | null,
-  now: Date,
-): Order {
-  if (order.status === 'CANCELLED') return order;
-  const allowed =
-    order.status === 'PLACED' ||
-    (order.status === 'CONFIRMED' && by !== 'BUYER');
-  if (!allowed)
-    throw new OrderStateError(
-      `Đơn hàng ở trạng thái ${order.status} không thể bị huỷ bởi ${by}`,
+  static place(input: {
+    id: string;
+    checkoutId: string;
+    buyerId: string;
+    shopId: string | null;
+    reservationId: string;
+    lines: OrderLine[];
+    shippingAddress: ShippingAddress;
+    note: string | null;
+    now: Date;
+  }): Order {
+    const { now, ...rest } = input;
+    if (rest.lines.length === 0)
+      throw new OrderValidationError('Đơn hàng phải có ít nhất một dòng');
+    const subtotalAmount = rest.lines.reduce(
+      (sum, line) => sum + line.lineTotalAmount,
+      0,
     );
-  return {
-    ...order,
-    status: 'CANCELLED',
-    cancelledBy: by,
-    cancelReason: reason,
-    cancelledAt: new Date(now),
-    updatedAt: new Date(now),
-  };
+    // Amounts are stored as 32-bit integers.
+    if (subtotalAmount > MAX_ORDER_AMOUNT)
+      throw new OrderValidationError(
+        'Tổng tiền đơn hàng vượt quá mức cho phép; hãy chia thành nhiều đơn',
+      );
+    return Order.restore({
+      ...rest,
+      status: 'PLACED',
+      subtotalAmount,
+      currency: 'VND',
+      cancelReason: null,
+      cancelledBy: null,
+      version: 0,
+      createdAt: new Date(now),
+      updatedAt: new Date(now),
+      confirmedAt: null,
+      shippedAt: null,
+      deliveredAt: null,
+      cancelledAt: null,
+    });
+  }
+
+  static restore(snapshot: OrderSnapshot): Order {
+    return new Order(copy(snapshot));
+  }
+
+  toSnapshot(): OrderSnapshot {
+    return copy(this.snapshot);
+  }
+
+  get id() {
+    return this.snapshot.id;
+  }
+  get buyerId() {
+    return this.snapshot.buyerId;
+  }
+  get shopId() {
+    return this.snapshot.shopId;
+  }
+  get status() {
+    return this.snapshot.status;
+  }
+  get reservationId() {
+    return this.snapshot.reservationId;
+  }
+  get lines(): readonly Readonly<OrderLine>[] {
+    return this.snapshot.lines;
+  }
+  get version() {
+    return this.snapshot.version;
+  }
+
+  confirm(now: Date): Order {
+    return this.advance('PLACED', 'CONFIRMED', 'confirmedAt', now);
+  }
+
+  ship(now: Date): Order {
+    return this.advance('CONFIRMED', 'SHIPPED', 'shippedAt', now);
+  }
+
+  deliver(now: Date): Order {
+    return this.advance('SHIPPED', 'DELIVERED', 'deliveredAt', now);
+  }
+
+  cancel(by: OrderCanceller, reason: string | null, now: Date): Order {
+    if (this.status === 'CANCELLED') return this;
+    const allowed =
+      this.status === 'PLACED' ||
+      (this.status === 'CONFIRMED' && by !== 'BUYER');
+    if (!allowed)
+      throw new OrderStateError(
+        `Đơn hàng ở trạng thái ${this.status} không thể bị huỷ bởi ${by}`,
+      );
+    return new Order({
+      ...this.snapshot,
+      status: 'CANCELLED',
+      cancelledBy: by,
+      cancelReason: reason,
+      cancelledAt: new Date(now),
+      updatedAt: new Date(now),
+    });
+  }
+
+  private advance(
+    from: OrderStatus,
+    to: OrderStatus,
+    stamp: 'confirmedAt' | 'shippedAt' | 'deliveredAt',
+    now: Date,
+  ): Order {
+    if (this.status === to) return this;
+    if (this.status !== from)
+      throw new OrderStateError(
+        `Chỉ đơn hàng ở trạng thái ${from} mới chuyển được sang ${to}`,
+      );
+    return new Order({
+      ...this.snapshot,
+      status: to,
+      [stamp]: new Date(now),
+      updatedAt: new Date(now),
+    });
+  }
 }

@@ -14,7 +14,7 @@ import {
 } from '../../../../../test/support/database.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import type { OrderCheckoutRecord } from '../../application/ports/order-unit-of-work.js';
-import { placeOrder, type Order } from '../../domain/entities/order.js';
+import { Order, type OrderSnapshot } from '../../domain/entities/order.js';
 import {
   OrderConflictError,
   OrderVersionConflictError,
@@ -43,26 +43,27 @@ describe('Prisma order adapters', () => {
   });
   const order = (
     id: string,
-    over: Partial<Order> = {},
+    over: Partial<OrderSnapshot> = {},
     minutes = 0,
-  ): Order => ({
-    ...placeOrder({
-      id,
-      checkoutId: 'co-1',
-      buyerId: 'buyer',
-      shopId: 'shop-1',
-      reservationId: `res-${id}`,
-      lines: [line('v2'), line('v1', 1)],
-      shippingAddress: {
-        recipientName: 'An',
-        phoneNumber: '0900000000',
-        addressLine: '1 Main Street',
-      },
-      note: 'leave at door',
-      now: new Date(t0.getTime() + minutes * 60_000),
-    }),
-    ...over,
-  });
+  ): Order =>
+    Order.restore({
+      ...Order.place({
+        id,
+        checkoutId: 'co-1',
+        buyerId: 'buyer',
+        shopId: 'shop-1',
+        reservationId: `res-${id}`,
+        lines: [line('v2'), line('v1', 1)],
+        shippingAddress: {
+          recipientName: 'An',
+          phoneNumber: '0900000000',
+          addressLine: '1 Main Street',
+        },
+        note: 'leave at door',
+        now: new Date(t0.getTime() + minutes * 60_000),
+      }).toSnapshot(),
+      ...over,
+    });
   const checkout = (id = 'co-1', key = 'key-12345'): OrderCheckoutRecord => ({
     id,
     buyerId: 'buyer',
@@ -160,7 +161,7 @@ describe('Prisma order adapters', () => {
       order('o-3', {}, 2),
     ]);
     await store.save(
-      { ...order('o-3', {}, 2), status: 'CONFIRMED', confirmedAt: t0 },
+      order('o-3', { status: 'CONFIRMED', confirmedAt: t0 }, 2),
       0,
     );
 
@@ -186,12 +187,7 @@ describe('Prisma order adapters', () => {
 
   it('saves with compare-and-set', async () => {
     await store.insertCheckout(checkout(), [order('o-1')]);
-    const next = {
-      ...order('o-1'),
-      status: 'CONFIRMED' as const,
-      confirmedAt: new Date(t0.getTime() + 1000),
-      updatedAt: new Date(t0.getTime() + 1000),
-    };
+    const next = order('o-1').confirm(new Date(t0.getTime() + 1000));
     const saved = await store.save(next, 0);
     expect(saved.version).toBe(1);
     expect(await store.findById('o-1')).toEqual(saved);

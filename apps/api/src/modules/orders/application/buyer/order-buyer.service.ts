@@ -1,4 +1,3 @@
-import { cancelOrder } from '../../domain/entities/order.js';
 import {
   cancelReason,
   orderPaging,
@@ -55,7 +54,7 @@ export class OrderBuyerService {
     const now = this.clock.now();
     return transition(this.unitOfWork, id, input.version, {
       visible: (order) => order.buyerId === actor.userId,
-      next: (order) => cancelOrder(order, 'BUYER', reason, now),
+      next: (order) => order.cancel('BUYER', reason, now),
       recheck: (access) => requireActiveAccount(access, actor),
       stock: (reservations, order) =>
         releaseForCancel(reservations, order.reservationId),

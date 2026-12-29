@@ -2,8 +2,8 @@ import type {
   InventoryRepositories,
   InventoryUnitOfWork,
 } from '../../src/modules/inventory/application/ports/inventory-unit-of-work.js';
-import type { Reservation } from '../../src/modules/inventory/domain/entities/reservation.js';
-import type { Stock } from '../../src/modules/inventory/domain/entities/stock.js';
+import { Reservation } from '../../src/modules/inventory/domain/entities/reservation.js';
+import { Stock } from '../../src/modules/inventory/domain/entities/stock.js';
 import type {
   StockMovement,
   StockMovementRecord,
@@ -111,7 +111,10 @@ export class InMemoryInventory implements InventoryUnitOfWork {
           state.beforeStockSave?.();
           if (state.stocks.get(stock.id)?.version !== expectedVersion)
             throw new InventoryVersionConflictError();
-          const saved = { ...stock, version: expectedVersion + 1 };
+          const saved = Stock.restore({
+            ...stock.toSnapshot(),
+            version: expectedVersion + 1,
+          });
           state.stocks.set(saved.id, saved);
           return saved;
         },
@@ -129,7 +132,7 @@ export class InMemoryInventory implements InventoryUnitOfWork {
                 variantId: stock.variantId,
                 warehousePriority: warehouse.priority,
                 warehouseActive: warehouse.isActive,
-                available: stock.onHand - stock.reserved,
+                available: stock.available,
                 stock,
               };
             });
@@ -192,13 +195,15 @@ export class InMemoryInventory implements InventoryUnitOfWork {
         async findByIdempotencyKey(key) {
           return (
             [...state.reservations.values()].find(
-              (r) => r.idempotencyKey === key,
+              (r) => r.toSnapshot().idempotencyKey === key,
             ) ?? null
           );
         },
         async insert(reservation) {
           const exists = [...state.reservations.values()].some(
-            (r) => r.idempotencyKey === reservation.idempotencyKey,
+            (r) =>
+              r.toSnapshot().idempotencyKey ===
+              reservation.toSnapshot().idempotencyKey,
           );
           if (exists) throw new InventoryVersionConflictError();
           state.reservations.set(reservation.id, reservation);
@@ -208,7 +213,10 @@ export class InMemoryInventory implements InventoryUnitOfWork {
             state.reservations.get(reservation.id)?.version !== expectedVersion
           )
             throw new InventoryVersionConflictError();
-          const saved = { ...reservation, version: expectedVersion + 1 };
+          const saved = Reservation.restore({
+            ...reservation.toSnapshot(),
+            version: expectedVersion + 1,
+          });
           state.reservations.set(saved.id, saved);
           return saved;
         },

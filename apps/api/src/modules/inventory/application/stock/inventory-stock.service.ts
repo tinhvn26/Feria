@@ -3,12 +3,7 @@ import type {
   ShopAccess,
   ShopActor,
 } from '../../../shops/contracts/shops.api.js';
-import {
-  adjustStock,
-  createStock,
-  receiveStock,
-} from '../../domain/entities/stock.js';
-import type { Stock } from '../../domain/entities/stock.js';
+import { Stock } from '../../domain/entities/stock.js';
 import { stockMovement } from '../../domain/entities/stock-movement.js';
 import type { StockMovementRecord } from '../../domain/entities/stock-movement.js';
 import {
@@ -84,7 +79,7 @@ export class InventoryStockService {
           (await tx.stocks.findByKey(warehouseId, variantId)) ??
           (await this.insertEmpty(tx, warehouseId, variantId, now));
         const saved = await tx.stocks.save(
-          receiveStock(current, quantity, now),
+          current.receive(quantity, now),
           current.version,
         );
         await tx.stocks.appendMovements([
@@ -130,7 +125,7 @@ export class InventoryStockService {
             'Tồn kho đã thay đổi; hãy tải lại trước khi thử lại',
           );
         const now = this.clock.now();
-        const next = adjustStock(current, input.quantityDelta, now);
+        const next = current.adjust(input.quantityDelta, now);
         const saved = await tx.stocks.save(next, current.version);
         await tx.stocks.appendMovements([
           stockMovement({
@@ -183,11 +178,11 @@ export class InventoryStockService {
           (await this.insertEmpty(tx, toId, variantId, now));
   
         const from = await tx.stocks.save(
-          adjustStock(source, -quantity, now),
+          source.adjust(-quantity, now),
           source.version,
         );
         const to = await tx.stocks.save(
-          receiveStock(target, quantity, now),
+          target.receive(quantity, now),
           target.version,
         );
         const transferId = this.ids.next();
@@ -274,7 +269,7 @@ export class InventoryStockService {
     variantId: string,
     now: Date,
   ): Promise<Stock> {
-    const stock = createStock({
+    const stock = Stock.create({
       id: this.ids.next(),
       warehouseId,
       variantId,

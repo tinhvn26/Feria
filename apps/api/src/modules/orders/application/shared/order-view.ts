@@ -1,6 +1,13 @@
-import type { Order, OrderLine } from '../../domain/entities/order.js';
+import type {
+  Order,
+  OrderLine,
+  OrderSnapshot,
+} from '../../domain/entities/order.js';
 
-export type OrderView = Omit<Order, 'reservationId' | 'updatedAt' | 'lines'> & {
+export type OrderView = Omit<
+  OrderSnapshot,
+  'reservationId' | 'updatedAt' | 'lines'
+> & {
   lines: Omit<OrderLine, 'productVersion'>[];
 };
 
@@ -18,7 +25,7 @@ export function toOrderView(order: Order): OrderView {
     updatedAt: _updatedAt,
     lines,
     ...rest
-  } = order;
+  } = order.toSnapshot();
   return {
     ...rest,
     lines: lines.map(({ productVersion: _productVersion, ...line }) => line),

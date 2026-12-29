@@ -4,9 +4,9 @@ import type {
   Prisma,
 } from '../../../../platform/database/generated/client.js';
 import type { ReservationRepository } from '../../application/ports/reservation.repository.js';
-import type {
+import {
   Reservation,
-  ReservationStatus,
+  type ReservationStatus,
 } from '../../domain/entities/reservation.js';
 import { InventoryVersionConflictError } from '../../domain/errors/inventory.errors.js';
 import { translateStorageError } from './prisma-errors.js';
@@ -46,7 +46,7 @@ export class PrismaReservationRepository implements ReservationRepository {
   }
 
   async insert(reservation: Reservation): Promise<void> {
-    const { lines, ...header } = reservation;
+    const { lines, ...header } = reservation.toSnapshot();
     try {
       await this.db.inventoryReservation.create({
         data: {
@@ -61,7 +61,8 @@ export class PrismaReservationRepository implements ReservationRepository {
     }
   }
 
-  async save(reservation: Reservation, expectedVersion: number) {
+  async save(next: Reservation, expectedVersion: number) {
+    const reservation = next.toSnapshot();
     const updated = await this.db.inventoryReservation.updateMany({
       where: { id: reservation.id, version: expectedVersion },
       data: {
@@ -103,7 +104,7 @@ export class PrismaReservationRepository implements ReservationRepository {
   private toReservation({lines, status, ...row}: ReservationRow): Reservation {
     if (!STATUSES.includes(status))
       throw new Error('Unsupported persisted reservation status');
-    return {
+    return Reservation.restore({
       ...row,
       status: status as ReservationStatus,
       lines: lines.map(
@@ -114,6 +115,6 @@ export class PrismaReservationRepository implements ReservationRepository {
           ...line
         }) => line,
       ),
-    };
+    });
   }
 }

@@ -1,111 +1,17 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import type {
+  Availability,
+  Brand,
+  BrowsePage,
+  CategoryNode,
+  Page,
+  ProductReviewPage,
+  ProductSummary,
+  PublicProduct,
+  Shop,
+} from "@feria/contracts";
 import { callApi, type ApiResult } from "@/shared/api/client";
-
-// Shapes mirror app/api/src/modules/catalog/application/query/catalog.result.ts (dates arrive as strings).
-
-export interface ProductImage {
-  url: string;
-  alt: string;
-  assetId?: string;
-  thumbnailUrl?: string;
-}
-
-export interface ProductSummary {
-  id: string;
-  categoryId: string;
-  shopId: string | null;
-  brandId: string | null;
-  name: string;
-  slug: string;
-  coverImage: ProductImage | null;
-  priceFromAmount: number | null;
-  currency: "VND";
-  createdAt: string;
-  updatedAt: string;
-  publishedAt: string | null;
-}
-
-export interface PublicVariant {
-  id: string;
-  sku: string;
-  name: string;
-  priceAmount: number;
-  currency: "VND";
-  isActive: boolean;
-  attributes: Record<string, string>;
-  images: ProductImage[];
-}
-
-export interface PublicProduct {
-  id: string;
-  categoryId: string;
-  shopId: string | null;
-  brandId: string | null;
-  name: string;
-  slug: string;
-  description: string;
-  images: ProductImage[];
-  variants: PublicVariant[];
-  priceFromAmount: number | null;
-  createdAt: string;
-  updatedAt: string;
-  publishedAt: string | null;
-}
-
-export interface AttributeDefinition {
-  key: string;
-  values: string[];
-  required: boolean;
-}
-
-export interface CategoryNode {
-  id: string;
-  name: string;
-  slug: string;
-  parentId: string | null;
-  attributeDefinitions: AttributeDefinition[];
-  children: CategoryNode[];
-}
-
-export interface Brand {
-  id: string;
-  name: string;
-  slug: string;
-}
-
-export interface Shop {
-  id: string;
-  name: string;
-  slug: string;
-  createdAt: string;
-}
-
-export interface ProductReview {
-  id: string;
-  rating: number;
-  comment: string | null;
-  variantName: string;
-  reviewer: string;
-  createdAt: string;
-}
-
-export interface ProductReviewPage {
-  average: number | null;
-  total: number;
-  items: ProductReview[];
-}
-
-export interface Page<T> {
-  items: T[];
-  total: number;
-}
-
-export interface BrowsePage {
-  items: ProductSummary[];
-  hasNext: boolean;
-  nextCursor: string | null;
-}
 
 /** Cached reads fail loudly so the route's error boundary can offer a retry. */
 function unwrap<T>(result: ApiResult<T>, what: string): T {
@@ -178,7 +84,7 @@ export async function getProductReviews(productId: string): Promise<ProductRevie
  */
 export async function getAvailability(variantIds: string[]): Promise<Record<string, boolean>> {
   if (variantIds.length === 0) return {};
-  const result = await callApi<{ variantId: string; inStock: boolean }[]>(
+  const result = await callApi<Availability[]>(
     `/inventory/availability?variantIds=${variantIds.slice(0, 100).join(",")}`,
   );
   return result.ok ? Object.fromEntries(result.data.map((item) => [item.variantId, item.inStock])) : {};

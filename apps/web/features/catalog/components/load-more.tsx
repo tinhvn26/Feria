@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import type { ProductSummary } from "@feria/contracts";
 import { ProductGrid, type GridColumns } from "./product-card";
 import { buttonClass } from "@/shared/ui/ui";
-import type { ProductSummary } from "../api";
 import { loadMoreProducts } from "../actions";
 
 export function LoadMore({ initialCursor, columns }: { initialCursor: string | null; columns: GridColumns }) {

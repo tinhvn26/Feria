@@ -1,7 +1,7 @@
 import Link from "next/link";
+import type { AttributeDefinition, Brand, CategoryNode } from "@feria/contracts";
 import { buttonClass } from "@/shared/ui/ui";
 import { attributeLabel } from "../attributes";
-import type { AttributeDefinition, Brand, CategoryNode } from "../api";
 import { searchHref, type SearchState } from "../search-params";
 
 function Group({ legend, children }: { legend: string; children: React.ReactNode }) {

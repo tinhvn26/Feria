@@ -2,12 +2,12 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { CircleCheck, Minus, Plus, ShoppingCart } from "lucide-react";
+import type { AttributeDefinition, ProductImage, PublicProduct } from "@feria/contracts";
 import { buttonClass } from "@/shared/ui/ui";
 import { attributeLabel } from "../attributes";
-import { useCart } from "@/features/cart/store";
-import type { AttributeDefinition, ProductImage, PublicProduct } from "../api";
+import { cartStore } from "@/features/cart/store";
 import { formatVnd } from "@/shared/lib/money";
 import { optionStates, resolveSelection } from "../variants";
 
@@ -39,9 +39,11 @@ export function ProductDetail({
   /** null while availability is still loading. */
   inStock: Record<string, boolean> | null;
 }) {
-  const cart = useCart();
   const router = useRouter();
   const [added, setAdded] = useState(false);
+  /** Why the last click on a buy button did nothing, in the shop's words. */
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
   const [selected, setSelected] = useState(() => initialSelection(product));
   const [quantity, setQuantity] = useState(1);
   const [imageIndex, setImageIndex] = useState(0);
@@ -61,6 +63,7 @@ export function ProductDetail({
       return next;
     });
     setImageIndex(0);
+    setRefusal(null);
   }
 
   useEffect(() => {
@@ -70,20 +73,26 @@ export function ProductDetail({
   }, [added]);
 
   function purchase(mode: "add" | "buy") {
-    if (!variant || !canBuy) return;
-    cart.add({
-      variantId: variant.id,
-      quantity,
-      unitPriceAmount: variant.priceAmount,
-      productSlug: product.slug,
-      productName: product.name,
-      variantName: variant.name,
-      imageUrl: images[0]?.thumbnailUrl ?? images[0]?.url ?? null,
-      shopId: product.shopId,
-      shopName,
+    if (!variant || !canBuy || pending) return;
+    setAdded(false);
+    setRefusal(null);
+    startTransition(async () => {
+      const reason = await cartStore.add({
+        variantId: variant.id,
+        quantity,
+        unitPriceAmount: variant.priceAmount,
+        productSlug: product.slug,
+        productName: product.name,
+        variantName: variant.name,
+        imageUrl: images[0]?.thumbnailUrl ?? images[0]?.url ?? null,
+        shopId: product.shopId,
+        shopName,
+      });
+      if (reason) return setRefusal(reason);
+      if (mode === "add") return setAdded(true);
+      cartStore.chooseOnly(variant.id);
+      router.push("/checkout");
     });
-    if (mode === "buy") router.push("/checkout");
-    else setAdded(true);
   }
 
   return (
@@ -200,13 +209,13 @@ export function ProductDetail({
             <button
               type="button"
               onClick={() => purchase("add")}
-              disabled={!canBuy}
+              disabled={!canBuy || pending}
               className={buttonClass("soft", "flex-1 gap-2 md:flex-none")}
             >
               <ShoppingCart aria-hidden className="size-5" strokeWidth={1.75} />
               Thêm vào giỏ
             </button>
-            <button type="button" onClick={() => purchase("buy")} disabled={!canBuy} className={buttonClass("primary", "flex-1 md:min-w-36 md:flex-none")}>
+            <button type="button" onClick={() => purchase("buy")} disabled={!canBuy || pending} className={buttonClass("primary", "flex-1 md:min-w-36 md:flex-none")}>
               Mua ngay
             </button>
           </div>
@@ -214,6 +223,11 @@ export function ProductDetail({
             <CircleCheck aria-hidden className="size-4" strokeWidth={1.75} />
             {added ? "Đã thêm vào giỏ hàng" : ""}
           </p>
+          {refusal && (
+            <p role="alert" className="text-sm text-red-700 max-md:order-first">
+              {refusal}
+            </p>
+          )}
           {!variant && (
             <p className="text-sm text-zinc-500 max-md:order-first">
               Chọn {groups.filter((g) => !selected[g.key]).map((g) => attributeLabel(g.key).toLowerCase()).join(", ")} để mua.

@@ -1,4 +1,4 @@
-import type { AttributeDefinition, PublicVariant } from "./api";
+import type { AttributeDefinition, Variant } from "@feria/contracts";
 
 export type OptionState = "available" | "soldout" | "impossible";
 
@@ -11,13 +11,13 @@ export interface OptionGroup {
 export const VARIANT_NAME_KEY = "variant";
 
 /** What the shopper chooses by: the attributes, or the names when several variants have none. */
-function choices(variants: PublicVariant[]): PublicVariant[] {
+function choices(variants: Variant[]): Variant[] {
   if (variants.length < 2 || variants.some((variant) => Object.keys(variant.attributes).length > 0)) return variants;
   return variants.map((variant) => ({ ...variant, attributes: { [VARIANT_NAME_KEY]: variant.name } }));
 }
 
 /** The variant whose attributes are exactly the chosen ones; a lone variant needs no choice. */
-export function resolveSelection(variants: PublicVariant[], selected: Record<string, string>): PublicVariant | null {
+export function resolveSelection(variants: Variant[], selected: Record<string, string>): Variant | null {
   if (variants.length === 1) return variants[0];
   const chosen = Object.entries(selected);
   const index = choices(variants).findIndex((variant) => {
@@ -32,7 +32,7 @@ export function resolveSelection(variants: PublicVariant[], selected: Record<str
  * and whether all such variants are out of stock. `inStock` is null while availability is loading.
  */
 export function optionStates(
-  variants: PublicVariant[],
+  variants: Variant[],
   selected: Record<string, string>,
   inStock: Record<string, boolean> | null,
   definitions: AttributeDefinition[] = [],

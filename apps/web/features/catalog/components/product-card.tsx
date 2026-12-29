@@ -1,7 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ImageOff } from "lucide-react";
-import type { ProductSummary } from "../api";
+import type { ProductSummary } from "@feria/contracts";
 import { formatPriceFrom } from "@/shared/lib/money";
 
 const gridColumns = {

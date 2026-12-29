@@ -1,6 +1,7 @@
 "use server";
 
-import { browseProducts, getAvailability, type BrowsePage } from "./api";
+import type { BrowsePage } from "@feria/contracts";
+import { browseProducts, getAvailability } from "./api";
 
 export async function loadMoreProducts(cursor: string): Promise<BrowsePage> {
   if (typeof cursor !== "string" || cursor.length === 0 || cursor.length > 500) throw new Error("Cursor không hợp lệ");

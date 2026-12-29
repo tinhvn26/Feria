@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { PublicVariant } from "./api";
+import type { Variant } from "@feria/contracts";
 import { optionStates, resolveSelection } from "./variants";
 
-const variant = (id: string, attributes: Record<string, string>, priceAmount = 100000): PublicVariant => ({
+const variant = (id: string, attributes: Record<string, string>, priceAmount = 100000): Variant => ({
   id,
   sku: id,
   name: Object.values(attributes).join(" / "),

@@ -5,16 +5,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition, type FormEvent } from "react";
 import { Banknote, ImageOff, Store } from "lucide-react";
+import type { CartLine } from "@feria/contracts";
 import { Alert, Button, Field, Input } from "@/shared/ui/ui";
-import { quoteLines } from "@/features/cart/actions";
 import { checkAvailability } from "@/features/catalog/actions";
 import { placeOrder, type AddressField } from "../actions";
-import { groupByShop, requoteCart, type CartLine, type RequoteResult } from "@/features/cart/cart";
-import { useCart, useHydrated } from "@/features/cart/store";
+import { chosenLines, groupByShop, type RequoteResult } from "@/features/cart/cart";
+import { CartFailed } from "@/features/cart/components/cart-failed";
+import { cartStore, useCart } from "@/features/cart/store";
 import { formatVnd } from "@/shared/lib/money";
 import { checkoutKey, startsNewCheckout, type CheckoutKey } from "../checkout";
 
-const KEY_STORAGE = "marketplate.checkout";
+const KEY_STORAGE = "marketplace.checkout";
 
 function readKey(): CheckoutKey | null {
   try {
@@ -33,43 +34,64 @@ function saveKey(value: CheckoutKey | null) {
   }
 }
 
-type Quote = { ids: string; unavailable: string[]; changed: RequoteResult["changed"] } | { ids: string; failed: true };
+type Quote = { ids: string } & (RequoteResult | { failed: true });
 
-export function CheckoutForm({ defaults }: { defaults: { recipientName: string; phoneNumber: string } }) {
+const quoteFor = (ids: string): Promise<Quote> =>
+  cartStore.refresh().then(
+    (fresh) => ({ ids, ...fresh }),
+    () => ({ ids, failed: true }),
+  );
+
+export function CheckoutForm({ userId, defaults }: { userId: string; defaults: { recipientName: string; phoneNumber: string } }) {
   const router = useRouter();
-  const hydrated = useHydrated();
   const cart = useCart();
   const [quote, setQuote] = useState<Quote | null>(null);
   const [error, setError] = useState<{ message: string; field?: AddressField; soldOut?: string[]; fixInCart?: boolean } | null>(null);
   const [pending, startTransition] = useTransition();
   // Set once an order is placed, so emptying the cart does not bounce the buyer to /cart.
   const placed = useRef(false);
-  const ids = cart.lines.map((line) => line.variantId).join(",");
+  // Set when an attempt's answer was lost: the order may exist, and then its lines have left the cart.
+  const maybePlaced = useRef(false);
+  const chosen = chosenLines(cart.lines, cart.skipped, []);
+  const ids = chosen.map((line) => line.variantId).join(",");
+
+  // The header still says "guest" when the buyer signed in from another tab; this page knows better.
+  useEffect(() => cartStore.connect(userId), [userId]);
 
   useEffect(() => {
-    if (!hydrated) return;
-    if (cart.lines.length === 0) {
-      if (!placed.current) router.replace("/cart");
+    // Ask the store, not this render's copy: the line above may just have switched to the account's cart.
+    if (cartStore.getState().status !== "ready") return;
+    if (!ids) {
+      if (!placed.current) router.replace(maybePlaced.current ? "/account/orders" : "/cart");
       return;
     }
     let cancelled = false;
-    requoteCart(cart.lines, quoteLines).then(
-      (result) => {
-        if (cancelled) return;
-        if (result.changed.length) cart.replace(result.cart);
-        setQuote({ ids, unavailable: result.unavailable, changed: result.changed });
-      },
-      () => !cancelled && setQuote({ ids, failed: true }),
-    );
+    void quoteFor(ids).then((next) => {
+      if (!cancelled) setQuote(next);
+    });
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-quote only when the variants change
-  }, [hydrated, ids]);
+  }, [cart.status, ids, router]);
+
+  // The page stays mounted while hidden: coming back to it starts a new checkout, without the last one's messages.
+  useEffect(
+    () => () => {
+      placed.current = false;
+      maybePlaced.current = false;
+      setError(null);
+    },
+    [],
+  );
 
   const current = quote && quote.ids === ids ? quote : null;
   const unavailable = current && "unavailable" in current ? current.unavailable : [];
-  const orderable = cart.lines.filter((line) => !unavailable.includes(line.variantId));
+  const orderable = chosenLines(cart.lines, cart.skipped, unavailable);
+  const withdrawn = chosen.filter((line) => unavailable.includes(line.variantId));
+  const changed = (current && "changed" in current ? current.changed : []).flatMap((change) => {
+    const line = chosen.find((item) => item.variantId === change.variantId);
+    return line ? [{ ...change, line }] : [];
+  });
   const groups = groupByShop(orderable);
   const total = orderable.reduce((sum, line) => sum + line.unitPriceAmount * line.quantity, 0);
   const ready = current !== null && !("failed" in current) && orderable.length > 0;
@@ -95,7 +117,7 @@ export function CheckoutForm({ defaults }: { defaults: { recipientName: string; 
       if (result.ok) {
         placed.current = true;
         saveKey(null);
-        cart.remove(orderable.map((line) => line.variantId));
+        cartStore.ordered(orderable.map((line) => line.variantId));
         router.push(`/checkout/success?checkout=${result.checkoutId}`);
         return;
       }
@@ -109,7 +131,9 @@ export function CheckoutForm({ defaults }: { defaults: { recipientName: string; 
       }
       // Start a fresh checkout only when the API certainly created nothing; after a lost response the
       // same key must be retried so the API replays the order instead of creating a second one.
-      if (startsNewCheckout(result)) saveKey(null);
+      const nothingCreated = startsNewCheckout(result);
+      if (nothingCreated) saveKey(null);
+      maybePlaced.current = !nothingCreated;
       if (result.code === "ORDER_OUT_OF_STOCK") {
         // Availability only says in stock or not, so a line can still be short of the quantity asked.
         const stock = await checkAvailability(orderable.map((line) => line.variantId));
@@ -122,16 +146,15 @@ export function CheckoutForm({ defaults }: { defaults: { recipientName: string; 
         return;
       }
       setError({ message: result.error, fixInCart: result.code === "ORDER_ITEM_UNAVAILABLE" });
+      // If the order may exist, keep its lines on screen: pressing the button again then finds that order.
+      if (!nothingCreated) return;
       setQuote(null);
-      const requoted = await requoteCart(cart.lines, quoteLines).catch(() => null);
-      if (requoted) {
-        if (requoted.changed.length) cart.replace(requoted.cart);
-        setQuote({ ids: requoted.cart.map((line) => line.variantId).join(","), unavailable: requoted.unavailable, changed: requoted.changed });
-      }
+      setQuote(await quoteFor(ids));
     });
   }
 
-  if (!hydrated || cart.lines.length === 0) return <p className="text-sm text-zinc-500">Đang tải giỏ hàng…</p>;
+  if (cart.status === "failed") return <CartFailed error={cart.error} />;
+  if (cart.status === "loading" || chosen.length === 0) return <p className="text-sm text-zinc-500">Đang tải giỏ hàng…</p>;
 
   const fieldError = (field: AddressField) =>
     error?.field === field ? (
@@ -162,29 +185,18 @@ export function CheckoutForm({ defaults }: { defaults: { recipientName: string; 
           </Alert>
         )}
         {current && "failed" in current && <Alert tone="error">Không kiểm tra được giá mới nhất. Tải lại trang để thử lại.</Alert>}
-        {current && "changed" in current && current.changed.length > 0 && (
+        {changed.length > 0 && (
           <Alert tone="info">
             <ul className="space-y-1">
-              {current.changed.map((change) => {
-                const line = cart.lines.find((item) => item.variantId === change.variantId);
-                return (
-                  <li key={change.variantId}>
-                    Giá {line ? `${line.productName} (${line.variantName})` : "một sản phẩm"} đã thay đổi từ {formatVnd(change.from)} thành {formatVnd(change.to)}.
-                  </li>
-                );
-              })}
+              {changed.map(({ variantId, from, to, line }) => (
+                <li key={variantId}>
+                  Giá {line.productName} ({line.variantName}) đã thay đổi từ {formatVnd(from)} thành {formatVnd(to)}.
+                </li>
+              ))}
             </ul>
           </Alert>
         )}
-        {unavailable.length > 0 && (
-          <Alert tone="info">
-            {cart.lines
-              .filter((line) => unavailable.includes(line.variantId))
-              .map((line) => `${line.productName} (${line.variantName})`)
-              .join(", ")}{" "}
-            đã ngừng bán nên không được đặt.
-          </Alert>
-        )}
+        {withdrawn.length > 0 && <Alert tone="info">{withdrawn.map((line) => `${line.productName} (${line.variantName})`).join(", ")} đã ngừng bán nên không được đặt.</Alert>}
 
         <section aria-labelledby="address-heading" className="rounded border border-zinc-200 bg-white p-4 sm:p-5">
           <h2 id="address-heading" className="mb-4 font-semibold text-zinc-900">
@@ -243,7 +255,7 @@ export function CheckoutForm({ defaults }: { defaults: { recipientName: string; 
             <div key={group.shopId ?? "platform"} className="px-4 py-3">
               <p className="mb-2 flex items-center gap-2 text-sm font-medium text-zinc-900">
                 <Store aria-hidden className="size-4 text-zinc-500" strokeWidth={1.75} />
-                {group.shopId ? (group.shopName ?? "Shop") : "Marketplate"}
+                {group.shopId ? (group.shopName ?? "Shop") : "Feria"}
               </p>
               <ul className="space-y-2">
                 {group.lines.map((line) => (

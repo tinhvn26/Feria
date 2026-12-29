@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { SearchX } from "lucide-react";
+import type { Sort } from "@feria/contracts";
 import { FilterDrawer } from "./filter-drawer";
 import { Pagination } from "@/shared/ui/pagination";
 import { ProductGrid, ProductGridSkeleton } from "./product-card";
 import { flattenCategories, getBrands, getCategoryTree, searchProducts } from "../api";
-import { parseSearch, searchHref, toProductsQuery, type SearchState, type Sort } from "../search-params";
+import { parseSearch, searchHref, toProductsQuery, type SearchState } from "../search-params";
 import { Filters } from "./search-filters";
 
 const PAGE_SIZE = 20;

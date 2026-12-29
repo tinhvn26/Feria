@@ -1,5 +1,6 @@
 import Link from "next/link";
-import { getCategoryTree, type CategoryNode } from "../api";
+import type { CategoryNode } from "@feria/contracts";
+import { getCategoryTree } from "../api";
 import { CategoryIcon } from "./category-icon";
 
 // Products sit in sub-categories, so links go there; a root is a link only when it has none.

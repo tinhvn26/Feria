@@ -18,5 +18,5 @@ export default function CheckoutPage() {
 
 async function Checkout() {
   const me = await requireMe("/checkout");
-  return <CheckoutForm defaults={{ recipientName: me.fullName, phoneNumber: me.phoneNumber ?? "" }} />;
+  return <CheckoutForm userId={me.id} defaults={{ recipientName: me.fullName, phoneNumber: me.phoneNumber ?? "" }} />;
 }

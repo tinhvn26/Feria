@@ -1,5 +1,4 @@
-export const SORTS = ["newest", "price-asc", "price-desc", "name-asc"] as const;
-export type Sort = (typeof SORTS)[number];
+import { type Sort, SORTS } from "@feria/contracts";
 
 export interface SearchState {
   q?: string;

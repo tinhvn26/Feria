@@ -12,8 +12,10 @@ const beVietnam = Be_Vietnam_Pro({
 });
 
 export const metadata: Metadata = {
-  title: { default: "Marketplate", template: "%s | Marketplate" },
-  description: "Sàn thương mại điện tử Marketplate",
+  // Share cards need absolute image URLs; the build runs where SITE_URL is set (see Dockerfile).
+  metadataBase: new URL(process.env.SITE_URL ?? "http://localhost:3001"),
+  title: { default: "Feria", template: "%s | Feria" },
+  description: "Sàn thương mại điện tử Feria",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

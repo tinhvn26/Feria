@@ -4,18 +4,18 @@ import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { ImageOff, ShoppingCart, Store } from "lucide-react";
+import type { CartLine } from "@feria/contracts";
 import { QuantityStepper } from "@/shared/ui/quantity-stepper";
 import { Alert, buttonClass } from "@/shared/ui/ui";
-import { quoteLines } from "../actions";
-import { groupByShop, requoteCart, type CartLine, type RequoteResult } from "../cart";
-import { useCart, useHydrated } from "../store";
+import { chosenLines, groupByShop, type RequoteResult } from "../cart";
+import { cartStore, useCart } from "../store";
 import { formatVnd } from "@/shared/lib/money";
+import { CartFailed } from "./cart-failed";
 
-type Quote = { status: "loading" } | { status: "error" } | ({ status: "done" } & Omit<RequoteResult, "cart">);
+type Quote = { status: "loading" } | { status: "error" } | ({ status: "done" } & RequoteResult);
 type QuoteFor = { ids: string; quote: Quote };
 
 export function CartView() {
-  const hydrated = useHydrated();
   const cart = useCart();
   const ids = cart.lines.map((line) => line.variantId).join(",");
   const [result, setResult] = useState<QuoteFor | null>(null);
@@ -24,23 +24,22 @@ export function CartView() {
 
   // Re-price whenever the set of variants changes; quantity changes do not affect unit prices.
   useEffect(() => {
-    if (!hydrated) return;
+    if (cart.status !== "ready" || !ids) return;
     let cancelled = false;
-    requoteCart(cart.lines, quoteLines).then(
-      (requoted) => {
-        if (cancelled) return;
-        if (requoted.changed.length) cart.replace(requoted.cart);
-        setResult({ ids, quote: { status: "done", changed: requoted.changed, unavailable: requoted.unavailable } });
-      },
+    cartStore.refresh().then(
+      (fresh) => !cancelled && setResult({ ids, quote: { status: "done", ...fresh } }),
       () => !cancelled && setResult({ ids, quote: { status: "error" } }),
     );
     return () => {
       cancelled = true;
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the variant ids on purpose
-  }, [hydrated, ids]);
+  }, [cart.status, ids]);
 
-  if (!hydrated) return <CartSkeleton />;
+  // An old error must not greet the buyer on the next visit.
+  useEffect(() => cartStore.dismissError, []);
+
+  if (cart.status === "loading") return <CartSkeleton />;
+  if (cart.status === "failed") return <CartFailed error={cart.error} />;
   if (cart.lines.length === 0) {
     return (
       <div className="flex flex-col items-center gap-3 rounded border border-zinc-200 bg-white px-4 py-16 text-center">
@@ -54,9 +53,11 @@ export function CartView() {
   }
 
   const unavailable = quote.status === "done" ? quote.unavailable : [];
-  const orderable = cart.lines.filter((line) => !unavailable.includes(line.variantId));
-  const total = orderable.reduce((sum, line) => sum + line.unitPriceAmount * line.quantity, 0);
-  const count = orderable.reduce((sum, line) => sum + line.quantity, 0);
+  const orderable = chosenLines(cart.lines, [], unavailable);
+  const chosen = chosenLines(cart.lines, cart.skipped, unavailable);
+  const allChosen = orderable.length > 0 && chosen.length === orderable.length;
+  const total = chosen.reduce((sum, line) => sum + line.unitPriceAmount * line.quantity, 0);
+  const count = chosen.reduce((sum, line) => sum + line.quantity, 0);
   const nameOf = (variantId: string) => {
     const line = cart.lines.find((item) => item.variantId === variantId);
     return line ? `${line.productName} (${line.variantName})` : "Sản phẩm";
@@ -64,6 +65,7 @@ export function CartView() {
 
   return (
     <div className="space-y-3">
+      {cart.error && <Alert tone="error">{cart.error}</Alert>}
       {quote.status === "error" && <Alert tone="error">Không kiểm tra được giá mới nhất. Tải lại trang để thử lại.</Alert>}
       {quote.status === "done" && (quote.changed.length > 0 || unavailable.length > 0) && (
         <Alert tone="info">
@@ -81,7 +83,7 @@ export function CartView() {
       )}
 
       {groupByShop(cart.lines).map((group) => (
-        <section key={group.shopId ?? "platform"} aria-label={group.shopName ?? "Marketplate"} className="rounded border border-zinc-200 bg-white">
+        <section key={group.shopId ?? "platform"} aria-label={group.shopName ?? "Feria"} className="rounded border border-zinc-200 bg-white">
           <h2 className="flex items-center gap-2 border-b border-zinc-200 px-4 py-3 text-sm font-semibold text-zinc-900">
             <Store aria-hidden className="size-4 text-zinc-500" strokeWidth={1.75} />
             {group.shopId ? (
@@ -89,7 +91,7 @@ export function CartView() {
                 {group.shopName ?? "Shop"}
               </Link>
             ) : (
-              "Marketplate"
+              "Feria"
             )}
           </h2>
           <ul className="divide-y divide-zinc-100">
@@ -98,25 +100,40 @@ export function CartView() {
                 key={line.variantId}
                 line={line}
                 unavailable={unavailable.includes(line.variantId)}
-                onQuantity={(quantity) => cart.setQuantity(line.variantId, quantity)}
-                onRemove={() => cart.remove([line.variantId])}
+                chosen={chosen.includes(line)}
+                onChoose={(choose) => cartStore.skip(choose ? cart.skipped.filter((id) => id !== line.variantId) : [...cart.skipped, line.variantId])}
+                onQuantity={(quantity) => cartStore.setQuantity(line.variantId, quantity)}
+                onRemove={() => cartStore.remove(line.variantId)}
               />
             ))}
           </ul>
         </section>
       ))}
 
-      <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-x-6 gap-y-3 rounded border border-zinc-200 bg-white px-4 py-3">
+      <div className="sticky bottom-0 flex flex-wrap items-center justify-end gap-x-3 gap-y-2 rounded border border-zinc-200 bg-white px-4 py-3 sm:gap-x-6">
+        <label className="mr-auto flex min-h-11 items-center gap-3 text-sm text-zinc-700">
+          <input
+            type="checkbox"
+            checked={allChosen}
+            disabled={orderable.length === 0}
+            ref={(box) => {
+              if (box) box.indeterminate = chosen.length > 0 && !allChosen;
+            }}
+            onChange={() => cartStore.skip(allChosen ? orderable.map((line) => line.variantId) : [])}
+            className="size-4 accent-brand"
+          />
+          Chọn tất cả
+        </label>
         <p className="text-sm text-zinc-700">
-          Tổng (<span className="tabular-nums">{count}</span> sản phẩm):{" "}
+          Tổng<span className="tabular-nums max-sm:hidden"> ({count} sản phẩm)</span>:{" "}
           <span className="text-xl font-semibold text-brand tabular-nums">{quote.status === "loading" ? "…" : formatVnd(total)}</span>
         </p>
-        {quote.status === "done" && orderable.length > 0 ? (
-          <Link href="/checkout" className={buttonClass("primary", "min-w-40")}>
-            Thanh toán
+        {quote.status === "done" && chosen.length > 0 ? (
+          <Link href="/checkout" className={buttonClass("primary", "min-w-40 max-sm:w-full")}>
+            Thanh toán<span className="ml-1 tabular-nums sm:hidden">({count})</span>
           </Link>
         ) : (
-          <button type="button" disabled className={buttonClass("primary", "min-w-40")}>
+          <button type="button" disabled className={buttonClass("primary", "min-w-40 max-sm:w-full")}>
             {quote.status === "loading" ? "Đang kiểm tra giá…" : "Thanh toán"}
           </button>
         )}
@@ -125,12 +142,37 @@ export function CartView() {
   );
 }
 
-function CartRow({ line, unavailable, onQuantity, onRemove }: { line: CartLine; unavailable: boolean; onQuantity: (quantity: number) => void; onRemove: () => void }) {
+function CartRow({
+  line,
+  unavailable,
+  chosen,
+  onChoose,
+  onQuantity,
+  onRemove,
+}: {
+  line: CartLine;
+  unavailable: boolean;
+  chosen: boolean;
+  onChoose: (choose: boolean) => void;
+  onQuantity: (quantity: number) => void;
+  onRemove: () => void;
+}) {
   return (
     // Phone: image beside the name, controls on a second row. sm and up: one row, the controls joining the grid.
     <li
-      className={`grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[4rem_minmax(0,1fr)_7rem_auto_8rem_auto] sm:gap-x-4 ${unavailable ? "bg-zinc-50" : ""}`}
+      className={`grid grid-cols-[1rem_4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 px-4 py-3 sm:grid-cols-[1rem_4rem_minmax(0,1fr)_7rem_auto_8rem_auto] sm:gap-x-4 ${unavailable ? "bg-zinc-50" : ""}`}
     >
+      {/* The label is wider than the box, so a thumb hits it easily. */}
+      <label className="-mx-3 -my-2 flex min-h-11 items-center justify-center self-stretch">
+        <input
+          type="checkbox"
+          checked={chosen}
+          disabled={unavailable}
+          onChange={(event) => onChoose(event.target.checked)}
+          aria-label={`Chọn ${line.productName} (${line.variantName})`}
+          className="size-4 accent-brand"
+        />
+      </label>
       <Link href={`/products/${line.productSlug}`} className="relative size-16 shrink-0 self-start overflow-hidden rounded border border-zinc-200 bg-zinc-50 sm:self-center">
         {line.imageUrl ? (
           <Image src={line.imageUrl} alt="" fill sizes="64px" className={`object-cover ${unavailable ? "opacity-50" : ""}`} />
@@ -148,7 +190,7 @@ function CartRow({ line, unavailable, onQuantity, onRemove }: { line: CartLine; 
         </p>
         {unavailable && <p className="text-sm font-medium text-red-700">Ngừng bán</p>}
       </div>
-      <div className="col-span-2 flex items-center justify-between gap-3 sm:contents">
+      <div className="col-span-3 flex items-center justify-between gap-3 sm:contents">
         <p className="hidden text-right text-sm text-zinc-700 tabular-nums sm:block">{formatVnd(line.unitPriceAmount)}</p>
         <QuantityStepper value={line.quantity} onChange={onQuantity} label={`Số lượng ${line.productName}`} disabled={unavailable} />
         <p className="ml-auto text-right text-sm font-semibold text-brand tabular-nums sm:ml-0">{unavailable ? "—" : formatVnd(line.unitPriceAmount * line.quantity)}</p>

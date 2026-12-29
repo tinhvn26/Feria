@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { Suspense } from "react";
+import type { User } from "@feria/contracts";
 import { logout } from "@/features/account/actions";
-import { getMe } from "@/shared/session/session";
+import { getMe, hasSession } from "@/shared/session/session";
+import { UNKNOWN_USER } from "@/features/cart/cart-store";
 import { CartBadge } from "@/features/cart/components/cart-badge";
+import { CartSession } from "@/features/cart/components/cart-session";
 import { SearchBox, SearchForm } from "@/features/catalog/components/search-box";
 import { Avatar } from "@/shared/ui/ui";
 
@@ -11,7 +14,7 @@ export function SiteHeader() {
     <header className="bg-brand text-white">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
         <Link href="/" className="text-2xl font-bold tracking-tight">
-          Marketplate
+          Feria
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:order-last sm:ml-0">
           <CartBadge />
@@ -31,6 +34,17 @@ export function SiteHeader() {
 
 async function AccountArea() {
   const me = await getMe();
+  // While the API is down there is no `me`, but the cart must say it failed to load instead of looking empty.
+  const cartOwner = me?.id ?? ((await hasSession()) ? UNKNOWN_USER : null);
+  return (
+    <>
+      <CartSession userId={cartOwner} />
+      <AccountLinks me={me} />
+    </>
+  );
+}
+
+function AccountLinks({ me }: { me: User | null }) {
   if (!me) {
     return (
       <nav className="flex items-center gap-1 text-sm font-medium">

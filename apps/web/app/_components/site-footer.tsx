@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { cacheLife } from "next/cache";
+import { Logo } from "@/app/_components/logo";
 
 const columns: { title: string; links: { href: string; label: string }[] }[] = [
   {
@@ -40,8 +41,8 @@ export async function SiteFooter() {
     <footer className="mt-8 border-t-4 border-brand bg-white text-sm">
       <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-8 px-4 py-8 lg:grid-cols-[2fr_1fr_1fr_1fr]">
         <div className="col-span-2 max-w-sm lg:col-span-1">
-          <Link href="/" className="text-xl font-bold tracking-tight text-brand">
-            Feria
+          <Link href="/" className="inline-block text-brand">
+            <Logo className="h-7 w-auto" />
           </Link>
           <p className="mt-2 leading-6 text-zinc-600">
             Sàn thương mại điện tử nhiều người bán. Các shop tự đăng sản phẩm, Feria duyệt trước khi hiển thị và giữ hàng cho bạn ngay khi đặt.

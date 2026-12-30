@@ -18,7 +18,7 @@ Code chia theo tính năng (feature), không chia theo loại file.
 ```text
 apps/web/
 ├── app/                 # Chỉ route: page, layout, not-found, metadata, <Suspense>; ghép component của feature
-│   ├── _components/     # Khung chung: header, footer
+│   ├── _components/     # Khung chung: header, footer, logo
 │   ├── (auth)/ (info)/  # Nhóm trang dùng chung layout, tên nhóm không nằm trong URL
 │   └── account/ seller/ admin/ cart/ checkout/ products/ shops/ search/ ...
 ├── features/<tên>/      # Một nghiệp vụ

@@ -1,6 +1,7 @@
 import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { ImageResponse } from "next/og";
+import { Logo } from "@/app/_components/logo";
 import { commitments } from "@/features/policies/components/commitments";
 
 export const alt = "Feria, sàn thương mại điện tử: miễn phí vận chuyển, trả tiền khi nhận hàng";
@@ -15,7 +16,7 @@ export default async function Image() {
   return new ImageResponse(
     (
       <div style={{ display: "flex", flexDirection: "column", width: "100%", height: "100%", padding: "72px 80px", background: "#d73211", color: "white", fontFamily: "Be Vietnam Pro" }}>
-        <div style={{ fontSize: 120, fontWeight: 700, letterSpacing: -3, lineHeight: 1 }}>Feria</div>
+        <Logo width={390} height={123} />
         <div style={{ marginTop: 20, fontSize: 40, fontWeight: 500, opacity: 0.9 }}>Sàn thương mại điện tử</div>
         <div style={{ display: "flex", flexWrap: "wrap", marginTop: "auto", paddingTop: 36, borderTop: "2px solid rgba(255,255,255,0.35)" }}>
           {/* No icons: lucide-react components are client-only and cannot render here. */}

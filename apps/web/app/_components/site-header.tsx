@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import type { User } from "@feria/contracts";
+import { Logo } from "@/app/_components/logo";
 import { logout } from "@/features/account/actions";
 import { getMe, hasSession } from "@/shared/session/session";
 import { UNKNOWN_USER } from "@/features/cart/cart-store";
@@ -12,9 +13,9 @@ import { Avatar } from "@/shared/ui/ui";
 export function SiteHeader() {
   return (
     <header className="bg-brand text-white">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
-        <Link href="/" className="text-2xl font-bold tracking-tight">
-          Feria
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-3 gap-y-3 px-4 py-3 sm:gap-x-6">
+        <Link href="/">
+          <Logo className="h-6 w-auto sm:h-7" />
         </Link>
         <div className="ml-auto flex items-center gap-1 sm:order-last sm:ml-0">
           <CartBadge />

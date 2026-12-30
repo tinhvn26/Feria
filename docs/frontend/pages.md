@@ -67,3 +67,5 @@ Chỉ role `ADMIN` vào được; người khác thấy trang 404, để không 
 | `app/error.tsx` | Trang báo lỗi khi máy chủ có sự cố, có nút thử lại |
 | `app/not-found.tsx` | Trang 404 |
 | `app/opengraph-image.tsx` | Ảnh hiện khi chia sẻ link |
+| `app/_components/logo.tsx` | Logo chữ Feria, chữ F là một gian hàng có mái che. Header, footer và ảnh chia sẻ dùng chung |
+| `app/icon.svg`, `favicon.ico`, `apple-icon.png` | Biểu tượng trên tab trình duyệt và màn hình điện thoại. Đổi logo thì đổi cả ba |

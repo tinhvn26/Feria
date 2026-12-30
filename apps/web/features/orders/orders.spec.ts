@@ -10,7 +10,6 @@ const fail = (status: number, code: string | null = null, validation: string[] |
   retryAfter: null,
 });
 
-
 describe("orderErrorMessage", () => {
   it("explains order business errors", () => {
     expect(orderErrorMessage(fail(409, "ORDER_PRICE_CHANGED"))).toBe("Giá vừa thay đổi. Kiểm tra lại giỏ rồi đặt lại.");

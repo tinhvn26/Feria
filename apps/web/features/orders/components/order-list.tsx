@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ClipboardList } from "lucide-react";
+import { ORDER_STATUSES, type OrderStatus } from "@feria/contracts";
 import { Pagination } from "@/shared/ui/pagination";
 import { getShop } from "@/features/catalog/api";
 import { formatVnd } from "@/shared/lib/money";
-import { ORDER_STATUSES, ORDER_STATUS_LABEL, orderErrorMessage, type OrderStatus } from "../orders";
+import { ORDER_STATUS_LABEL, orderErrorMessage } from "../orders";
 import { listMyOrders } from "../api";
 import { formatDateTime, OrderLines, orderNumber, ShopLabel, StatusBadge } from "./order-parts";
 

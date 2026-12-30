@@ -1,7 +1,8 @@
 "use server";
 
+import type { PlacedOrders } from "@feria/contracts";
 import { api } from "@/shared/api/client";
-import { orderErrorMessage, type Order } from "@/features/orders/orders";
+import { orderErrorMessage } from "@/features/orders/orders";
 
 export type AddressField = "recipientName" | "phoneNumber" | "addressLine" | "note";
 
@@ -19,7 +20,7 @@ export type PlaceOrderResult =
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const invalid = (error: string, field?: AddressField): PlaceOrderResult => ({ ok: false, status: 400, code: null, error, field });
 
-/** Same limits as the API (docs/Orders.md), checked here so errors land on the right field in Vietnamese. */
+/** Same limits as the API (docs/backend/orders.md), checked here so errors land on the right field in Vietnamese. */
 function checkAddress(input: PlaceOrderInput): PlaceOrderResult | null {
   const { recipientName, phoneNumber, addressLine } = input.shippingAddress;
   if (recipientName.length < 1 || recipientName.length > 100) return invalid("Nhập tên người nhận (tối đa 100 ký tự).", "recipientName");
@@ -60,7 +61,7 @@ export async function placeOrder(raw: PlaceOrderInput): Promise<PlaceOrderResult
   const addressError = checkAddress(input);
   if (addressError) return addressError;
 
-  const result = await api<{ checkoutId: string; orders: Order[] }>("/orders", {
+  const result = await api<PlacedOrders>("/orders", {
     method: "POST",
     body: {
       idempotencyKey: input.idempotencyKey,

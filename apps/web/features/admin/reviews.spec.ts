@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import type { SellerProduct, SellerVariant } from "@/features/seller/products";
+import type { SellerProduct, Variant } from "@feria/contracts";
 import { proposalChanges } from "./reviews";
 
-const variant = (id: string, priceAmount: number, isActive = true): SellerVariant => ({ id, sku: id, name: id, priceAmount, currency: "VND", isActive, attributes: {}, images: [] });
+const variant = (id: string, priceAmount: number, isActive = true): Variant => ({ id, sku: id, name: id, priceAmount, currency: "VND", isActive, attributes: {}, images: [] });
 const product = (over: Partial<SellerProduct> = {}) =>
   ({ name: "Cốc", slug: "coc", categoryId: "cups", brandId: null, description: "Gốm", images: [{ url: "a", alt: "" }], variants: [variant("Xanh", 189000)], ...over }) as SellerProduct;
 const names = (id: string) => ({ cups: "Cốc chén", lamps: "Đèn" })[id] ?? id;

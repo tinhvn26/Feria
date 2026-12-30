@@ -1,6 +1,6 @@
 import "server-only";
+import type { Order, OrderPage, OrderReview, OrderStatus } from "@feria/contracts";
 import { api, type ApiResult } from "@/shared/api/client";
-import type { Order, OrderPage, OrderReview, OrderStatus } from "./orders";
 
 /** The signed-in buyer's orders, newest first. Not cached: it depends on the session. */
 export function listMyOrders(query: { status?: OrderStatus; page?: number; limit: number }): Promise<ApiResult<OrderPage>> {

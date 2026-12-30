@@ -27,7 +27,7 @@ export async function decideReview(_state: FormState, form: FormData): Promise<F
 
 const ROLES = ["CUSTOMER", "EMPLOYER", "ADMIN"];
 
-/** Locks or unlocks an account, or changes its role. Both end the person's current sessions (docs/API.md). */
+/** Locks or unlocks an account, or changes its role. Both end the person's current sessions (docs/backend/identity.md). */
 export async function changeUser(_state: FormState, form: FormData): Promise<FormState> {
   const userId = field(form, "userId");
   const status = field(form, "status");

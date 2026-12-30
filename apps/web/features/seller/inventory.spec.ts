@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
+import type { SellerProduct, Variant } from "@feria/contracts";
 import { variantDirectory } from "./inventory";
-import type { SellerProduct, SellerVariant } from "./products";
 
-const variant = (id: string, name: string): SellerVariant => ({ id, sku: id.toUpperCase(), name, priceAmount: 1000, currency: "VND", isActive: true, attributes: {}, images: [] });
-const product = (name: string, variants: SellerVariant[]) => ({ name, variants }) as SellerProduct;
+const variant = (id: string, name: string): Variant => ({ id, sku: id.toUpperCase(), name, priceAmount: 1000, currency: "VND", isActive: true, attributes: {}, images: [] });
+const product = (name: string, variants: Variant[]) => ({ name, variants }) as SellerProduct;
 
 describe("variantDirectory", () => {
   it("groups variants by product and names each one for the stock table", () => {

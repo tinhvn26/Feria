@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { CartLine } from "@/features/cart/cart";
+import type { CartLine } from "@feria/contracts";
 import type { ApiFailure } from "@/shared/api/errors";
 import { checkoutKey, startsNewCheckout } from "./checkout";
 

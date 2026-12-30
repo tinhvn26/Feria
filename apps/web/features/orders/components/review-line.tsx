@@ -2,11 +2,11 @@
 
 import { useActionState, useEffect, useRef } from "react";
 import { Star } from "lucide-react";
+import type { OrderLine } from "@feria/contracts";
 import { FormMessage, SubmitButton } from "@/shared/ui/form";
 import { buttonClass } from "@/shared/ui/ui";
 import type { FormState } from "@/shared/lib/form-state";
 import { reviewOrderLine } from "../actions";
-import type { OrderLine } from "../orders";
 
 export function ReviewLine({ orderId, line }: { orderId: string; line: OrderLine }) {
   const dialog = useRef<HTMLDialogElement>(null);

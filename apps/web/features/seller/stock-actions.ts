@@ -1,9 +1,9 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { MAX_STOCK_QUANTITY, WAREHOUSE_CODE } from "@feria/contracts";
 import { api } from "@/shared/api/client";
 import { field, type FormState } from "@/shared/lib/form-state";
-import { MAX_QUANTITY, WAREHOUSE_CODE } from "./inventory";
 import { sellerErrorMessage } from "./seller";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -65,7 +65,7 @@ export async function receiveStock(_state: FormState, form: FormData): Promise<F
   const { values, error, quantity } = stockChange(form);
   if (!path) return { error: INVALID };
   if (error) return { error, values };
-  if (quantity === null || quantity < 1 || quantity > MAX_QUANTITY) return { error: "Số lượng nhập là số nguyên dương.", values };
+  if (quantity === null || quantity < 1 || quantity > MAX_STOCK_QUANTITY) return { error: "Số lượng nhập là số nguyên dương.", values };
 
   const { warehouseId, variantId, reason } = values;
   return send(`${path}/stocks/receive`, { warehouseId, variantId, quantity, reason }, `Đã nhập ${quantity} sản phẩm vào kho.`, values);
@@ -77,7 +77,7 @@ export async function adjustStock(_state: FormState, form: FormData): Promise<Fo
   const { values, error, quantity } = stockChange(form);
   if (!path || version === null || version < 0) return { error: INVALID };
   if (error) return { error, values };
-  if (quantity === null || quantity === 0 || Math.abs(quantity) > MAX_QUANTITY) return { error: "Nhập số khác 0: số dương để tăng, số âm để giảm.", values };
+  if (quantity === null || quantity === 0 || Math.abs(quantity) > MAX_STOCK_QUANTITY) return { error: "Nhập số khác 0: số dương để tăng, số âm để giảm.", values };
 
   const { warehouseId, variantId, reason } = values;
   return send(`${path}/stocks/adjust`, { warehouseId, variantId, quantityDelta: quantity, reason, version }, "Đã điều chỉnh tồn kho.", values);

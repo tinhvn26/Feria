@@ -2,9 +2,10 @@
 
 import { redirect } from "next/navigation";
 import { refresh, updateTag } from "next/cache";
+import { type SellerShop, SLUG, SLUG_MAX } from "@feria/contracts";
 import { api } from "@/shared/api/client";
 import { field, type FormState } from "@/shared/lib/form-state";
-import { sellerErrorMessage, SLUG, SLUG_MAX, type SellerShop } from "./seller";
+import { sellerErrorMessage } from "./seller";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVALID = "Yêu cầu không hợp lệ. Tải lại trang rồi thử lại.";

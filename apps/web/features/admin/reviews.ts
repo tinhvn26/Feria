@@ -1,27 +1,8 @@
-import type { SellerProduct } from "@/features/seller/products";
+import type { ReviewStatus, SellerProduct } from "@feria/contracts";
 import { errorMessage, type ApiFailure } from "@/shared/api/errors";
 import { formatVnd } from "@/shared/lib/money";
 
-// Shapes mirror GET /admin/catalog/reviews (docs/Catalog.md, section Quản trị); dates arrive as strings.
-
-export type ReviewStatus = "PENDING" | "APPROVED" | "REJECTED";
-export const REVIEW_STATUSES = ["PENDING", "APPROVED", "REJECTED"] as const;
 export const REVIEW_STATUS_LABEL: Record<ReviewStatus, string> = { PENDING: "Chờ duyệt", APPROVED: "Đã duyệt", REJECTED: "Đã từ chối" };
-
-export interface CatalogReview {
-  id: string;
-  productId: string;
-  version: number;
-  status: ReviewStatus;
-  /** The product as it will be published when approved. */
-  snapshot: SellerProduct;
-  submittedBy: string | null;
-  /** null when the system voided the proposal because the product was saved directly. */
-  reviewedBy: string | null;
-  note: string | null;
-  createdAt: string;
-  updatedAt: string;
-}
 
 /**
  * What a proposal changes on a product that is already on sale, in words a reviewer can check quickly.

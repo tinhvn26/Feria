@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { ChevronLeft, ClipboardList, MapPin, Store } from "lucide-react";
+import { type Order, ORDER_STATUSES, type OrderPage, type OrderStatus } from "@feria/contracts";
 import type { ApiResult } from "@/shared/api/client";
 import { formatVnd } from "@/shared/lib/money";
 import { Pagination } from "@/shared/ui/pagination";
 import { cancelManagedOrder } from "../manage-actions";
-import { ORDER_STATUSES, ORDER_STATUS_LABEL, orderErrorMessage, type Order, type OrderPage, type OrderStatus } from "../orders";
+import { ORDER_STATUS_LABEL, orderErrorMessage } from "../orders";
 import { CancelOrder } from "./cancel-order";
 import { formatDateTime, OrderLines, orderNumber, OrderProgress, StatusBadge } from "./order-parts";
 import { OrderStep } from "./order-step";

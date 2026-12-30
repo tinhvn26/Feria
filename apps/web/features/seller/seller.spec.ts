@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { SLUG, slugify } from "./seller";
+import { SLUG } from "@feria/contracts";
+import { slugify } from "./seller";
 
 describe("slugify", () => {
   it.each([

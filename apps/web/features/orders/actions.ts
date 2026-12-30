@@ -1,13 +1,14 @@
 "use server";
 
 import { refresh, updateTag } from "next/cache";
+import type { Order, OrderReview } from "@feria/contracts";
 import { api } from "@/shared/api/client";
 import { field, type FormState } from "@/shared/lib/form-state";
-import { orderErrorMessage, type Order, type OrderReview } from "./orders";
+import { orderErrorMessage } from "./orders";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-/** Buyer cancels their own PLACED order. The reason is optional for buyers (docs/Orders.md). */
+/** Buyer cancels their own PLACED order. The reason is optional for buyers (docs/backend/orders.md). */
 export async function cancelOrder(_state: FormState, form: FormData): Promise<FormState> {
   const orderId = field(form, "orderId");
   const version = Number(field(form, "version"));

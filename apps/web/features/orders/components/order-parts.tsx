@@ -1,7 +1,8 @@
 import Image from "next/image";
 import { Check, ImageOff, Store } from "lucide-react";
+import type { Order, OrderStatus } from "@feria/contracts";
 import { formatVnd } from "@/shared/lib/money";
-import { CANCELLED_BY_LABEL, ORDER_STATUS_LABEL, type Order, type OrderStatus } from "../orders";
+import { CANCELLED_BY_LABEL, ORDER_STATUS_LABEL } from "../orders";
 
 const statusTones: Record<OrderStatus, string> = {
   PLACED: "bg-amber-50 text-amber-800 ring-amber-200",

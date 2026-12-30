@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { CategoryNode } from "@/features/catalog/api";
-import { categoryGroups, parseVnd, productBadge, productOperations, type ProductReviewState } from "./products";
+import type { CategoryNode, ProductReviewState } from "@feria/contracts";
+import { categoryGroups, parseVnd, productBadge, productOperations } from "./products";
 
 const review = (open: ProductReviewState["open"], last: "APPROVED" | "REJECTED" | null = null, note: string | null = null): ProductReviewState => ({
   open,

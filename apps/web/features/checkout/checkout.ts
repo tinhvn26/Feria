@@ -1,4 +1,4 @@
-import type { CartLine } from "@/features/cart/cart";
+import type { CartLine } from "@feria/contracts";
 import type { ApiFailure } from "@/shared/api/errors";
 
 export interface CheckoutKey {

@@ -1,40 +1,4 @@
-import type { SellerProduct } from "./products";
-
-// Shapes mirror docs/API.md, section Inventory; dates arrive as strings.
-
-export interface Warehouse {
-  id: string;
-  shopId: string | null;
-  name: string;
-  code: string;
-  priority: number;
-  isActive: boolean;
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface Stock {
-  id: string;
-  warehouseId: string;
-  variantId: string;
-  onHand: number;
-  reserved: number;
-  available: number;
-  version: number;
-  updatedAt: string;
-}
-
-export interface StockPage {
-  items: Stock[];
-  total: number;
-  page: number;
-  limit: number;
-  pages: number;
-}
-
-export const WAREHOUSE_CODE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
-export const MAX_QUANTITY = 1_000_000_000;
+import type { SellerProduct } from "@feria/contracts";
 
 export interface VariantEntry {
   productName: string;

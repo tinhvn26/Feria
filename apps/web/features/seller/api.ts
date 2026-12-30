@@ -1,10 +1,17 @@
 import "server-only";
 import { cache } from "react";
+import type {
+  Order,
+  OrderPage,
+  OrderStatus,
+  ProductStatus,
+  SellerProductPage,
+  SellerProductState,
+  SellerShop,
+  StockPage,
+  Warehouse,
+} from "@feria/contracts";
 import { api, type ApiResult } from "@/shared/api/client";
-import type { Order, OrderPage, OrderStatus } from "@/features/orders/orders";
-import type { StockPage, Warehouse } from "./inventory";
-import type { ProductStatus, SellerProductPage, SellerProductState } from "./products";
-import type { SellerShop } from "./seller";
 
 /** The signed-in user's shops. Deduplicated per request: the layout and the page both need them. */
 export const getMyShops = cache(async (): Promise<SellerShop[]> => {

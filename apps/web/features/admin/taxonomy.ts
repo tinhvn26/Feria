@@ -1,26 +1,4 @@
-import type { AttributeDefinition } from "@/features/catalog/api";
-
-// Shapes mirror GET /admin/catalog/categories and /admin/catalog/brands; dates arrive as strings.
-
-export interface AdminCategory {
-  id: string;
-  name: string;
-  slug: string;
-  version: number;
-  parentId: string | null;
-  attributeDefinitions: AttributeDefinition[];
-  createdAt: string;
-}
-
-export interface AdminBrand {
-  id: string;
-  name: string;
-  slug: string;
-  version: number;
-  createdAt: string;
-}
-
-export const MAX_DEFINITIONS = 10;
+import { type AttributeDefinition, MAX_DEFINITIONS } from "@feria/contracts";
 
 /**
  * Attribute rows as typed in the form ("Trắng, Đen" for values) into what the API takes.

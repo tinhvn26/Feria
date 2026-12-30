@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import type { OrderStatus } from "../orders";
+import type { OrderStatus } from "@feria/contracts";
 import { FormMessage, SubmitButton } from "@/shared/ui/form";
 import { advanceOrder } from "../manage-actions";
 

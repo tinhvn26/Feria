@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
   cacheComponents: true,
   partialPrefetching: true,
   experimental: {
-    // Product photos go through a Server Action; the API accepts up to 5 MiB (docs/Catalog.md, Media).
+    // Product photos go through a Server Action; the API accepts up to 5 MiB (docs/backend/media.md).
     serverActions: { bodySizeLimit: "6mb" },
   },
   images: {

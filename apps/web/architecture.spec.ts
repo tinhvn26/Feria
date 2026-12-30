@@ -3,7 +3,7 @@ import { dirname, join, normalize, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 
-// Feature-based layout: app/ (routes) -> features/<name>/ -> shared/. See README "Cấu trúc thư mục".
+// Feature-based layout: app/ (routes) -> features/<name>/ -> shared/. See docs/frontend/README.md.
 const ROOT = dirname(fileURLToPath(import.meta.url));
 const IMPORT = /(?:from|import|mock)\s*\(?\s*["']((?:@\/|\.\.?\/)[^"']+)["']/g;
 

@@ -1,14 +1,14 @@
 # Cài đặt và chạy
 
-Hướng dẫn từng bước trên Windows PowerShell. Đường dẫn `D:\Project\Marketplace` chỉ là ví dụ. Nếu PowerShell chặn `npm.ps1`, dùng `npm.cmd`. Sau khi chạy được, đọc tiếp [docs/README.md](../README.md).
+Hướng dẫn từng bước trên Windows PowerShell. Đường dẫn `D:\Project\Feria` chỉ là ví dụ. Nếu PowerShell chặn `npm.ps1`, dùng `npm.cmd`. Sau khi chạy được, đọc tiếp [docs/README.md](../README.md).
 
 ## 1. Chuẩn bị
 
 Cần Git, Node.js 24.x kèm npm, PostgreSQL 18, và một trình soạn thảo. Kiểm tra bằng `git --version`, `node --version`, `npm --version`. PostgreSQL có thể chạy bằng Docker hoặc cài thẳng trên máy (xem bước 3); mỗi người có database riêng trên máy mình.
 
 ```powershell
-git clone https://github.com/tinhvn26/Marketplace.git Marketplace
-cd Marketplace
+git clone https://github.com/tinhvn26/Feria.git
+cd Feria
 npm ci
 ```
 

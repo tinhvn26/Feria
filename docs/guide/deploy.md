@@ -27,8 +27,8 @@ Trình duyệt ──HTTPS──> Caddy ──> web (Next.js, cổng 3001) ─�
 Trên server:
 
 ```sh
-git clone https://github.com/tinhvn26/Marketplace.git marketplace
-cd marketplace/deploy
+git clone https://github.com/tinhvn26/Feria.git feria
+cd feria/deploy
 cp .env.example .env
 nano .env          # điền DOMAIN, hai JWT secret và POSTGRES_PASSWORD (mỗi cái một lần openssl rand -hex 32), SMTP_*
 docker compose up -d --build
@@ -46,7 +46,7 @@ docker compose up -d --build
 ## Cập nhật code
 
 ```sh
-cd marketplace && git pull
+cd feria && git pull
 cd deploy && docker compose up -d --build
 ```
 

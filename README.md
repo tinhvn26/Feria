@@ -55,8 +55,8 @@ Cần Node.js 24 và Docker. Làm lần đầu thì nên theo [hướng dẫn t�
 **1. Chạy API**
 
 ```sh
-git clone https://github.com/tinhvn26/Marketplace.git
-cd Marketplace
+git clone https://github.com/tinhvn26/Feria.git
+cd Feria
 npm ci
 cd apps/api
 cp .env.example .env
@@ -80,7 +80,7 @@ npm run start:prod
 **2. Chạy web**, trong terminal thứ hai:
 
 ```sh
-cd Marketplace/apps/web
+cd Feria/apps/web
 cp .env.example .env
 npm run dev
 ```

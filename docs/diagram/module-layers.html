@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Phân tầng một module backend</title>
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500;600&family=Noto+Serif:ital@0;1&family=Noto+Sans:wght@400;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --color-paper:   #f5f5f5;
+      --color-ink:     #2d3142;
+      --color-muted:   #4f5d75;
+      --color-accent:  #bf4520;
+      --font-sans:     'Geist', 'Noto Sans', system-ui, sans-serif;
+      --font-serif:    'Noto Serif', serif; /* Instrument Serif has no Vietnamese diacritics */
+      --font-mono:     'Geist Mono', ui-monospace, monospace;
+    }
+    body {
+      font-family: var(--font-sans);
+      background: var(--color-paper);
+      color: var(--color-ink);
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 3rem 2rem;
+    }
+    .frame { max-width: 1200px; width: 100%; }
+    .diagram-container { width: 100%; overflow-x: auto; }
+    .eyebrow {
+      font-family: var(--font-mono);
+      font-size: 0.66rem;
+      font-weight: 500;
+      letter-spacing: 0.18em;
+      text-transform: uppercase;
+      color: var(--color-muted);
+      margin-bottom: 0.5rem;
+    }
+    h1 {
+      font-family: var(--font-serif);
+      font-size: clamp(1.5rem, 2.4vw + 0.75rem, 2rem);
+      font-weight: 400;
+      letter-spacing: -0.02em;
+      line-height: 1.15;
+      color: var(--color-ink);
+      margin-bottom: 1.5rem;
+    }
+    svg { width: 100%; min-width: 960px; display: block; }
+    @media print {
+      .diagram-container { overflow-x: visible; }
+      svg { min-width: 0; }
+    }
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <p class="eyebrow">Architecture · apps/api</p>
+    <h1>Phân tầng một module backend</h1>
+
+    <div class="diagram-container">
+      <svg viewBox="0 0 960 600" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="module-layers-title module-layers-desc">
+        <title id="module-layers-title">Phân tầng một module backend</title>
+        <desc id="module-layers-desc">Hướng import giữa contracts, presentation, application, domain và infrastructure trong một module NestJS; module khác chỉ đi qua contracts, domain và application là TypeScript thuần.</desc>
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+          <marker id="arrow-accent" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#bf4520"/></marker>
+        </defs>
+
+        <rect width="100%" height="100%" fill="#f5f5f5"/>
+        <g transform="translate(0,-32)">
+
+        <!-- Zone: module boundary -->
+        <rect x="184" y="88" width="592" height="400" rx="8" fill="rgba(45,49,66,0.02)" stroke="rgba(45,49,66,0.20)" stroke-width="0.8"/>
+        <rect x="196" y="82" width="104" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="248" y="91" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.12em">MODULES/&lt;NAME&gt;/</text>
+
+        <!-- Zone: pure TypeScript (checked by architecture.spec.ts) -->
+        <rect x="392" y="236" width="184" height="236" rx="8" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="0.8" stroke-dasharray="4,4"/>
+        <rect x="400" y="230" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="428" y="239" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.14em">PURE TS</text>
+
+        <!-- Arrows (import direction), drawn before nodes -->
+        <!-- other module -> contracts (focal path) -->
+        <line x1="152" y1="152" x2="216" y2="152" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <!-- contracts -> domain (re-export errors) -->
+        <path d="M 288,184 V 416 Q 288,424 296,424 H 408" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- presentation -> application -->
+        <line x1="484" y1="184" x2="484" y2="256" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- application -> domain -->
+        <line x1="484" y1="320" x2="484" y2="392" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- infrastructure implements application ports -->
+        <line x1="600" y1="288" x2="560" y2="288" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <!-- infrastructure -> domain (maps rows to entities) -->
+        <path d="M 676,320 V 416 Q 676,424 668,424 H 560" fill="none" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <!-- infrastructure -> platform/config -->
+        <line x1="752" y1="288" x2="808" y2="288" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+
+        <!-- Arrow label -->
+        <rect x="296" y="292" width="56" height="12" rx="2" fill="#f5f5f5"/>
+        <text x="324" y="301" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">RE-EXPORT</text>
+
+        <!-- Node: other module (external) -->
+        <rect x="32" y="120" width="120" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="32" y="120" width="120" height="64" rx="6" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <rect x="40" y="128" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.22)" stroke-width="0.8"/>
+        <text x="54" y="137" fill="#5a6580" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">EXT</text>
+        <text x="92" y="158" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', 'Noto Sans', sans-serif" text-anchor="middle">Module khác</text>
+        <text x="92" y="174" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">orders · cart</text>
+
+        <!-- Node: contracts (focal) -->
+        <rect x="216" y="120" width="144" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="216" y="120" width="144" height="64" rx="6" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <rect x="224" y="128" width="28" height="12" rx="2" fill="transparent" stroke="rgba(191,69,32,0.50)" stroke-width="0.8"/>
+        <text x="238" y="137" fill="#bf4520" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">API</text>
+        <text x="288" y="158" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">contracts/</text>
+        <text x="288" y="174" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">tokens · interfaces</text>
+
+        <!-- Node: presentation -->
+        <rect x="408" y="120" width="152" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="408" y="120" width="152" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="416" y="128" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="432" y="137" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">HTTP</text>
+        <text x="484" y="158" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">presentation/</text>
+        <text x="484" y="174" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">controllers · dto</text>
+
+        <!-- Node: application -->
+        <rect x="408" y="256" width="152" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="408" y="256" width="152" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="416" y="264" width="28" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="430" y="273" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">APP</text>
+        <text x="484" y="294" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">application/</text>
+        <text x="484" y="310" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">services · ports</text>
+
+        <!-- Node: domain -->
+        <rect x="408" y="392" width="152" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="408" y="392" width="152" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="416" y="400" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="432" y="409" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">CORE</text>
+        <text x="484" y="430" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">domain/</text>
+        <text x="484" y="446" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">entities · policies</text>
+
+        <!-- Node: infrastructure -->
+        <rect x="600" y="256" width="152" height="64" rx="6" fill="#f5f5f5"/>
+        <rect x="600" y="256" width="152" height="64" rx="6" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <rect x="608" y="264" width="32" height="12" rx="2" fill="transparent" stroke="rgba(45,49,66,0.40)" stroke-width="0.8"/>
+        <text x="624" y="273" fill="#2d3142" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">ADPT</text>
+        <text x="676" y="294" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">infrastructure/</text>
+        <text x="676" y="310" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">prisma · mail · jobs</text>
+
+        <!-- Node: platform + config (store) -->
+        <rect x="808" y="248" width="120" height="80" rx="6" fill="#f5f5f5"/>
+        <rect x="808" y="248" width="120" height="80" rx="6" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <rect x="816" y="256" width="28" height="12" rx="2" fill="transparent" stroke="rgba(79,93,117,0.50)" stroke-width="0.8"/>
+        <text x="830" y="265" fill="#4f5d75" font-size="7" font-family="'Geist Mono', monospace" text-anchor="middle" letter-spacing="0.08em">SRC</text>
+        <text x="868" y="290" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">platform/</text>
+        <text x="868" y="306" fill="#2d3142" font-size="12" font-weight="600" font-family="'Geist', sans-serif" text-anchor="middle">config/</text>
+        <text x="868" y="320" fill="#4f5d75" font-size="9" font-family="'Geist Mono', monospace" text-anchor="middle">prisma · env</text>
+
+        <!-- Callouts (margins) -->
+        <text x="32" y="216" fill="#bf4520" font-size="13" font-style="italic" font-family="'Noto Serif', serif">chỉ đi qua contracts/</text>
+        <text x="32" y="520" fill="#2d3142" font-size="13" font-style="italic" font-family="'Noto Serif', serif">vùng PURE TS: test/architecture.spec.ts cấm import @nestjs, @prisma, config, platform và đọc process.env</text>
+
+        <!-- Legend strip -->
+        <line x1="32" y1="540" x2="928" y2="540" stroke="rgba(45,49,66,0.10)" stroke-width="0.8"/>
+        <text x="32" y="556" fill="#4f5d75" font-size="8" font-family="'Geist Mono', monospace" letter-spacing="0.18em">LEGEND</text>
+
+        <rect x="32" y="568" width="14" height="10" rx="2" fill="rgba(191,69,32,0.08)" stroke="#bf4520" stroke-width="1"/>
+        <text x="52" y="576" fill="#4f5d75" font-size="8.5" font-family="'Geist', 'Noto Sans', sans-serif">Cổng công khai</text>
+
+        <rect x="148" y="568" width="14" height="10" rx="2" fill="#ffffff" stroke="#2d3142" stroke-width="1"/>
+        <text x="168" y="576" fill="#4f5d75" font-size="8.5" font-family="'Geist', 'Noto Sans', sans-serif">Tầng trong module</text>
+
+        <rect x="276" y="568" width="14" height="10" rx="2" fill="rgba(45,49,66,0.03)" stroke="rgba(45,49,66,0.30)" stroke-width="1"/>
+        <text x="296" y="576" fill="#4f5d75" font-size="8.5" font-family="'Geist', 'Noto Sans', sans-serif">Module khác</text>
+
+        <rect x="380" y="568" width="14" height="10" rx="2" fill="rgba(45,49,66,0.05)" stroke="#4f5d75" stroke-width="1"/>
+        <text x="400" y="576" fill="#4f5d75" font-size="8.5" font-family="'Geist', 'Noto Sans', sans-serif">Dùng chung (src/)</text>
+
+        <line x1="512" y1="573" x2="540" y2="573" stroke="#4f5d75" stroke-width="1.2" marker-end="url(#arrow)"/>
+        <text x="548" y="576" fill="#4f5d75" font-size="8.5" font-family="'Geist', 'Noto Sans', sans-serif">import</text>
+
+        <line x1="604" y1="573" x2="632" y2="573" stroke="#4f5d75" stroke-width="1.2" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+        <text x="640" y="576" fill="#4f5d75" font-size="8.5" font-family="'Geist', 'Noto Sans', sans-serif">hiện thực port</text>
+
+        <line x1="736" y1="573" x2="764" y2="573" stroke="#bf4520" stroke-width="1.4" marker-end="url(#arrow-accent)"/>
+        <text x="772" y="576" fill="#4f5d75" font-size="8.5" font-family="'Geist', 'Noto Sans', sans-serif">import liên module</text>
+        </g>
+      </svg>
+    </div>
+  </div>
+</body>
+</html>

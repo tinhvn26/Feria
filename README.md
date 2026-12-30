@@ -118,4 +118,4 @@ Dự định tiếp theo: [docs/arch/roadmap.md](docs/arch/roadmap.md).
 
 ## Giấy phép
 
-Repo chưa chọn giấy phép sử dụng. Ảnh sản phẩm trong các hình chụp web lấy từ [Unsplash](https://unsplash.com). Font Be Vietnam Pro theo [SIL Open Font License](apps/web/assets/fonts/OFL.txt), icon trên web của [Lucide](https://lucide.dev) theo giấy phép ISC. Hình 3D trong README tự vẽ cho dự án này.
+Repo chưa chọn giấy phép sử dụng. Ảnh sản phẩm trong các hình chụp web lấy từ [Unsplash](https://unsplash.com). Font Be Vietnam Pro theo [SIL Open Font License](apps/web/assets/fonts/OFL.txt), icon trên web của [Lucide](https://lucide.dev) theo giấy phép ISC. Logo và hình 3D trong README tự vẽ cho dự án này.

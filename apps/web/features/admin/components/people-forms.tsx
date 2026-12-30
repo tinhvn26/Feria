@@ -2,10 +2,11 @@
 
 import { useActionState } from "react";
 import { useFormStatus } from "react-dom";
+import { type AdminShop, type User, USER_ROLES } from "@feria/contracts";
 import { FormMessage } from "@/shared/ui/form";
 import { buttonClass } from "@/shared/ui/ui";
 import { changeUser, setShopStatus } from "../actions";
-import { ROLE_LABEL, USER_ROLES, type AdminShop, type AdminUser } from "../people";
+import { ROLE_LABEL } from "../people";
 
 function Pending({ children, tone = "outline", question, name, value }: { children: string; tone?: "primary" | "outline"; question?: string; name?: string; value?: string }) {
   const { pending } = useFormStatus();
@@ -26,7 +27,7 @@ function Pending({ children, tone = "outline", question, name, value }: { childr
 }
 
 /** Role and lock controls for one account. Both end the person's sessions, so locking asks first. */
-export function UserControls({ user }: { user: AdminUser }) {
+export function UserControls({ user }: { user: User }) {
   const [state, action] = useActionState(changeUser, {});
   const locked = user.status !== "ACTIVE";
   return (

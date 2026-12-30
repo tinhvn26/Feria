@@ -1,10 +1,20 @@
 import "server-only";
-import type { Order, OrderPage, OrderStatus } from "@/features/orders/orders";
-import type { SellerProduct } from "@/features/seller/products";
+import type {
+  AdminBrand,
+  AdminCategory,
+  CatalogReview,
+  MovementPage,
+  Order,
+  OrderPage,
+  OrderStatus,
+  OverviewPage,
+  ReviewStatus,
+  SellerProduct,
+  ShopPage,
+  UserPage,
+  UserRole,
+} from "@feria/contracts";
 import { api, type ApiResult } from "@/shared/api/client";
-import type { CatalogReview, ReviewStatus } from "./reviews";
-import type { AdminBrand, AdminCategory } from "./taxonomy";
-import type { ShopPage, UserPage, UserRole } from "./people";
 
 export function listReviews(status: ReviewStatus, limit: number): Promise<ApiResult<CatalogReview[]>> {
   return api<CatalogReview[]>(`/admin/catalog/reviews?status=${status}&limit=${limit}`);
@@ -44,6 +54,19 @@ export function listAdminOrders(query: { status?: OrderStatus; shopId?: string; 
   if (query.status) params.set("status", query.status);
   if (query.shopId) params.set("shopId", query.shopId);
   return api<OrderPage>(`/admin/orders?${params}`);
+}
+
+export function stockOverview(query: { max?: number; shop?: string; page: number; limit: number }): Promise<ApiResult<OverviewPage>> {
+  const params = new URLSearchParams({ page: String(query.page), limit: String(query.limit) });
+  if (query.max !== undefined) params.set("maxAvailable", String(query.max));
+  if (query.shop) params.set("shopId", query.shop);
+  return api<OverviewPage>(`/admin/inventory/overview?${params}`);
+}
+
+/** Uses the shop's own route, which admins may read; it refuses suspended shops (409). */
+export function variantMovements(shopId: string, variantId: string, page: number, limit: number): Promise<ApiResult<MovementPage>> {
+  const params = new URLSearchParams({ variantId, page: String(page), limit: String(limit) });
+  return api<MovementPage>(`/seller/shops/${shopId}/inventory/movements?${params}`);
 }
 
 /** null when the order does not exist (or the id is not one). */

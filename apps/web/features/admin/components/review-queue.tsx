@@ -1,12 +1,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { ClipboardCheck, ExternalLink } from "lucide-react";
+import { type CatalogReview, REVIEW_STATUSES } from "@feria/contracts";
 import { flattenCategories, getBrands, getCategoryTree, getShop } from "@/features/catalog/api";
 import { attributeLabel } from "@/features/catalog/attributes";
 import { formatDateTime } from "@/features/orders/components/order-parts";
 import { formatVnd } from "@/shared/lib/money";
 import { getAdminProduct, listReviews } from "../api";
-import { adminErrorMessage, proposalChanges, REVIEW_STATUSES, REVIEW_STATUS_LABEL, type CatalogReview } from "../reviews";
+import { adminErrorMessage, proposalChanges, REVIEW_STATUS_LABEL } from "../reviews";
 import { ReviewDecision } from "./review-decision";
 
 const LIMIT = 20;
@@ -21,7 +22,7 @@ export async function ReviewQueue({ searchParams }: { searchParams: Promise<Reco
   // Live products only matter while deciding: a pending edit is checked against what is on sale.
   const [live, shops] = await Promise.all([
     Promise.all(reviews.map((review) => (status === "PENDING" ? getAdminProduct(review.productId) : null))),
-    Promise.all([...new Set(reviews.map((review) => review.snapshot.shopId))].map((id) => getShop(id))),
+    Promise.all([...new Set(reviews.flatMap((review) => review.snapshot.shopId ?? []))].map((id) => getShop(id))),
   ]);
   const shopName = new Map(shops.filter((shop) => shop !== null).map((shop) => [shop.id, shop.name]));
 
@@ -59,7 +60,7 @@ export async function ReviewQueue({ searchParams }: { searchParams: Promise<Reco
               key={review.id}
               review={review}
               live={live[index]}
-              shopName={shopName.get(review.snapshot.shopId) ?? "Shop đang bị khoá"}
+              shopName={shopName.get(review.snapshot.shopId ?? "") ?? "Shop đang bị khoá"}
               categoryName={categoryName}
               brandName={brands.find((brand) => brand.id === review.snapshot.brandId)?.name ?? null}
             />

@@ -9,6 +9,7 @@ const sections = [
   { href: "/admin/categories", label: "Danh mục" },
   { href: "/admin/brands", label: "Thương hiệu" },
   { href: "/admin/shops", label: "Shop" },
+  { href: "/admin/inventory", label: "Tồn kho" },
   { href: "/admin/users", label: "Người dùng" },
 ] as const;
 

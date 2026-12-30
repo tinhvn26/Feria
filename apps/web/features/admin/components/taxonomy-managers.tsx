@@ -1,8 +1,8 @@
+import type { AdminCategory } from "@feria/contracts";
 import { Alert, Card } from "@/shared/ui/ui";
 import { attributeLabel } from "@/features/catalog/attributes";
 import { listAdminBrands, listAdminCategories } from "../api";
 import { adminErrorMessage } from "../reviews";
-import type { AdminCategory } from "../taxonomy";
 import { deleteBrand, deleteCategory } from "../taxonomy-actions";
 import { BrandForm, CategoryForm, DeleteForm } from "./taxonomy-forms";
 

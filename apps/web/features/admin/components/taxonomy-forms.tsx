@@ -1,11 +1,11 @@
 "use client";
 
 import { useActionState, useId } from "react";
+import { type AdminBrand, type AdminCategory, MAX_DEFINITIONS } from "@feria/contracts";
 import type { FormState } from "@/shared/lib/form-state";
 import { FormMessage, SubmitButton } from "@/shared/ui/form";
 import { Field, Input, buttonClass } from "@/shared/ui/ui";
 import { createBrand, createCategory, updateBrand, updateCategory } from "../taxonomy-actions";
-import { MAX_DEFINITIONS, type AdminBrand, type AdminCategory } from "../taxonomy";
 
 const selectClass =
   "block min-h-11 w-full rounded-md border border-zinc-300 bg-white px-3 text-base text-zinc-900 focus:border-brand focus:ring-2 focus:ring-brand/30 focus:outline-none";

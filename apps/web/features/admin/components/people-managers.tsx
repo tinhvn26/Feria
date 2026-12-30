@@ -1,11 +1,12 @@
 import Link from "next/link";
+import { USER_ROLES } from "@feria/contracts";
 import { formatDateTime } from "@/features/orders/components/order-parts";
 import { getMe } from "@/shared/session/session";
 import { Pagination } from "@/shared/ui/pagination";
 import { buttonClass } from "@/shared/ui/ui";
 import { deleteUser } from "../actions";
 import { listShops, listUsers } from "../api";
-import { listQuery, ROLE_LABEL, USER_ROLES } from "../people";
+import { listQuery, ROLE_LABEL } from "../people";
 import { adminErrorMessage } from "../reviews";
 import { ShopStatusForm, UserControls } from "./people-forms";
 import { DeleteForm } from "./taxonomy-forms";

@@ -1,6 +1,8 @@
 # Catalog
 
-Catalog sở hữu nội dung bán hàng: category, brand, product, variant (SKU, giá, thuộc tính) và ảnh. Catalog **không giữ tồn kho**; tồn kho thuộc Inventory. Shops sở hữu quyền bán và trạng thái shop; Media sở hữu file ảnh. Cả bốn chạy trong cùng ứng dụng NestJS và cùng database, gọi nhau qua `contracts/`.
+Catalog sở hữu nội dung bán hàng: category, brand, product, variant (SKU, giá, thuộc tính) và ảnh. Catalog **không giữ tồn kho**; tồn kho thuộc [Inventory](./inventory.md). [Shops](./shops.md) sở hữu quyền bán và trạng thái shop; [Media](./media.md) sở hữu file ảnh. Cả bốn chạy trong cùng ứng dụng NestJS và cùng database, gọi nhau qua `contracts/`.
+
+Code: [apps/api/src/modules/catalog](../../apps/api/src/modules/catalog). Bảng: `CatalogCategory`, `CatalogBrand`, `CatalogProduct`, `CatalogVariant`, `CatalogReview`, `CatalogAudit`. Sơ đồ: [trạng thái sản phẩm và bản chờ duyệt](../diagram/states.md#sản-phẩm).
 
 ## 1. Mô hình
 
@@ -45,11 +47,12 @@ DRAFT/PUBLISHED --archive--> ARCHIVED --restore--> DRAFT
 
 - Mọi thao tác sửa đều gửi kèm `version` đã đọc. Repository chỉ ghi khi version trong DB còn khớp (`UPDATE ... WHERE id = ? AND version = ?`). Ai ghi sau sẽ nhận **409 `CATALOG_VERSION_CONFLICT`** và phải đọc lại dữ liệu; không được tự retry bằng dữ liệu cũ.
 - Product và các variant được lưu trong cùng một transaction: trùng SKU/slug hoặc lỗi ở bất kỳ bước nào sẽ rollback toàn bộ. Chỉ những variant thực sự thay đổi mới được ghi.
-- SQLite có thể báo `SQLITE_BUSY`/`SQLITE_LOCKED` khi nhiều kết nối cùng ghi. Khi đó adapter tự thử lại tối đa 3 lần với cùng version ban đầu. Lỗi version cũ thì không bao giờ được retry.
+- PostgreSQL có thể huỷ một transaction khi nhiều request cùng ghi (serialization failure hoặc deadlock). Khi đó transaction được tự chạy lại với cùng version ban đầu; hết lượt thì trả 409. Lỗi version cũ thì không bao giờ được retry.
 - Unique constraint và khoá ngoại (FK) trong database là lớp chặn cuối cùng khi có nhiều request đồng thời (ví dụ trùng SKU, hay xoá category đúng lúc đang tạo product).
 - `minPriceAmount` là giá thấp nhất trong các variant đang bán, được tính lại và lưu cùng transaction với product. Không có variant nào đang bán thì giá trị là null. Public trả nó dưới tên `priceFromAmount`.
 - `searchText` là bản đã chuẩn hoá (bỏ hoa/thường, bỏ dấu tiếng Việt, đ thành d) dùng để tìm kiếm. Đây là tìm chuỗi, không có xếp hạng hay sửa lỗi chính tả.
-- Seller, approve và upload ảnh đều kiểm tra lại actor, trạng thái shop và việc ảnh đang được dùng (`MediaUsage`) trong cùng transaction ghi, tại `infrastructure/integrations/catalog-integrity.ts`.
+- Seller, approve và upload ảnh đều kiểm tra lại actor, trạng thái shop và việc ảnh đang được dùng (`MediaUsage`) trong cùng transaction ghi. Quy tắc "ai được ghi" nằm ở `application/shared/catalog-access.ts`; `infrastructure/integrations/catalog-integrity.ts` đọc dữ liệu cho nó và ghi `MediaUsage`.
+- Service chạy luật bên trong transaction qua `run((store) => ...)`: khoá dòng, kiểm tra, ghi, rồi ghi audit. Luật tạo/lưu product nằm ở `application/shared/product-writes.ts`, luật category ở `CatalogAdminService`, luật brand ở `CatalogTaxonomyService`. Store (`application/ports/catalog-store.ts`) chỉ đọc và ghi. Callback của `run` có thể chạy lại khi PostgreSQL huỷ transaction, nên trong đó chỉ được gọi store.
 
 ## 4. Seller, revision và phê duyệt
 
@@ -71,7 +74,7 @@ DRAFT/PUBLISHED --archive--> ARCHIVED --restore--> DRAFT
 
 ```text
 Controller + DTO + Guard -> Service (application) -> Product/Money/policy (domain)
-                                                   -> port -> Prisma adapter -> SQLite
+                                                   -> port -> Prisma adapter -> PostgreSQL
 ```
 
 - **Domain** trả lời "điều gì được phép": invariant, Money, policy. Không import NestJS hay Prisma.
@@ -107,7 +110,10 @@ Route admin và seller cần Bearer token, và response của chúng có `Cache-
 | `GET /categories`, `GET /categories/:id` | Trả kèm version |
 | `PATCH /categories/:id` | `{version, name?, slug?, parentId?, attributeDefinitions?}` |
 | `DELETE /categories/:id` | `{version}`; trả 409 nếu category còn được dùng |
-| `GET/POST/PATCH/DELETE /brands` | Có version |
+| `GET /brands`, `GET /brands/:id` | Trả kèm version |
+| `POST /brands` | `{name, slug}` |
+| `PATCH /brands/:id` | `{version, name?, slug?}` |
+| `DELETE /brands/:id` | `{version}`; trả 409 nếu còn sản phẩm dùng |
 | `POST /products` | `{categoryId, name, slug, description?, brandId?, images?}` |
 | `GET /products?page&limit&status`, `GET /products/:id` | Gồm cả nháp và lưu trữ; khi sort theo giá, sản phẩm không có giá xếp cuối |
 | `PATCH /products/:id` | `{version}` + ít nhất một trong name, slug, description, categoryId, brandId, images |
@@ -133,31 +139,6 @@ Route admin và seller cần Bearer token, và response của chúng có `Cache-
 - `open`: trạng thái của revision đang mở (`DRAFT` hoặc `PENDING`), null nếu không có.
 - `lastReview`: quyết định gần nhất của ADMIN, `{status: APPROVED/REJECTED, note, reviewedAt}`, null nếu chưa từng được duyệt. Người bán đọc lý do từ chối ở `note`. Revision bị huỷ tự động khi product được lưu thẳng (ngừng bán, lưu trữ, ADMIN sửa; `note = PRODUCT_CHANGED`, không có người duyệt) không tính là quyết định. Response của các thao tác ghi không có trường này.
 
-### Shops
-
-| Route | Quyền | Body |
-|---|---|---|
-| `POST /shops` | Đăng nhập | `{name, slug}` |
-| `GET /shops/me` | Đăng nhập | Các shop của mình |
-| `GET /shops/:id` | Public | Chỉ trả shop đang hoạt động |
-| `PATCH /shops/:id` | Chủ shop / ADMIN | `{version, name?, slug?}` |
-| `GET /admin/shops` | ADMIN | `q?` (tên hoặc slug), `status?`, `page?`, `limit?` (≤100). Trả `{items, total, page, limit, pages}`, mới nhất trước; mỗi item có `owner: {fullName, email, active}`, null nếu tài khoản chủ shop không còn |
-| `PATCH /admin/shops/:id/status` | ADMIN | `{version, status: ACTIVE / SUSPENDED}` |
-
-Khi shop bị SUSPENDED hoặc chủ shop bị khoá/xoá, sản phẩm của shop biến mất khỏi kết quả bán, không báo giá được, và mọi thao tác quản lý shop đều bị chặn.
-
-### Media
-
-- `POST /media/assets`: multipart gồm `file` và `shopId?`.
-  - Có `shopId`: ảnh của shop, cần là chủ shop hoặc ADMIN.
-  - Không có `shopId`: ảnh của platform, chỉ ADMIN.
-  - Định dạng PNG, JPEG hoặc WebP, tối đa 5 MiB. Server giải mã ảnh thật và tạo thumbnail.
-  - Trả `{id, url, thumbnailUrl, ...metadata}`.
-- `GET /media/assets/:id/original`, `/thumbnail`: public.
-- `DELETE /media/assets/:id`: chỉ xoá được khi không còn product hoặc revision nào dùng ảnh.
-- Tên file lưu trữ do server tự sinh; tên file client gửi không bao giờ thành đường dẫn.
-- Ảnh lưu local tại `MEDIA_STORAGE_PATH`. Chạy nhiều instance thì phải dùng storage dùng chung.
-
 ### Báo giá (`POST /catalog/quote` và contract `CATALOG_PRICING`)
 
 ```json
@@ -172,28 +153,30 @@ Khi shop bị SUSPENDED hoặc chủ shop bị khoá/xoá, sản phẩm của sh
 
 ### Mã lỗi
 
-| Mã | Khi nào |
-|---|---|
-| 400 | Input sai |
-| 401 | Chưa có phiên hợp lệ |
-| 403 | Không có quyền |
-| 404 | Không tìm thấy hoặc không được phép xem |
-| 409 | Version cũ, trùng slug/SKU/tổ hợp thuộc tính, category còn được dùng, thao tác không hợp với trạng thái hiện tại |
+| HTTP | `code` | Khi nào |
+|---|---|---|
+| 400 | `INVALID_CATALOG_INPUT` | Input sai |
+| 401 | | Chưa có phiên hợp lệ |
+| 403 | `SHOP_ACCESS_DENIED`, `MEDIA_FORBIDDEN` | Không có quyền |
+| 404 | `CATALOG_NOT_FOUND` | Không tìm thấy hoặc không được phép xem |
+| 409 | `CATALOG_VERSION_CONFLICT` | Version cũ |
+| 409 | `CATALOG_INVALID_STATE` | Thao tác không hợp với trạng thái hiện tại |
+| 409 | `CATALOG_CONFLICT` | Trùng slug, SKU hoặc tổ hợp thuộc tính; category hay brand còn được dùng |
 
 ## 7. Đọc code theo thứ tự nào
 
 ```text
 src/modules/catalog/
-├── domain/        entities/{product,category,brand}.ts · value-objects/{money,product-image,variant-attributes}.ts
-│                  policies/{catalog-input,catalog-search,category-attributes}.policy.ts · errors/
+├── domain/        entities/{product,catalog-revision,category,brand}.ts · value-objects/{money,product-image,variant-attributes}.ts
+│                  policies/{catalog-input,catalog-search,category-attributes,product-change}.policy.ts · errors/
 ├── application/   admin/ · query/ (query service, cursor, projection public) · seller/ · review/
-│                  quote/ · taxonomy/ (brand) · shared/ (input, CatalogPage, policy query/version) · ports/
-├── contracts/     catalog-pricing.api.ts (CATALOG_PRICING) · catalog-variants.api.ts (CATALOG_VARIANTS)
+│                  quote/ · taxonomy/ (brand) · shared/ (input, CatalogPage, policy query/version, quyền ghi, product-writes) · ports/
+├── contracts/     catalog-pricing.api.ts (CATALOG_PRICING) · catalog-variants.api.ts (CATALOG_VARIANTS) · catalog-listings.api.ts (CATALOG_LISTINGS)
 ├── infrastructure/ persistence/ (Prisma, CAS, transaction) · integrations/catalog-integrity.ts
 └── presentation/http/ controllers/ · dto/ · filters/ · guards/ · middleware/
 ```
 
-Đọc `Product.publish()` trước, rồi `CatalogAdminService.publishProduct()`, rồi `PrismaCatalogRepository.saveProduct()`, cuối cùng mới tới controller. Luồng marketplace: `seller/catalog-seller.service.ts`, sau đó `review/catalog-review.service.ts`.
+Đọc `Product.publish()` trước, rồi `CatalogAdminService.publishProduct()`, rồi `saveProduct()` trong `application/shared/product-writes.ts`, rồi `PrismaProductRepository`, cuối cùng mới tới controller. Luồng marketplace: `domain/entities/catalog-revision.ts` (quy tắc sửa, gửi, rút, duyệt), `seller/catalog-seller.service.ts`, `seller/catalog-revision.service.ts`, sau đó `review/catalog-review.service.ts`.
 
 ## 8. Tự ôn
 

@@ -1,7 +1,7 @@
 name: marketplace-dev
 
-# Local PostgreSQL for development and tests: `npm run db:up` in app/api.
-# Kept in its own folder: Compose reads the .env next to this file, and app/api/.env is the API's.
+# Local PostgreSQL for development and tests: `npm run db:up` in apps/api.
+# Kept in its own folder: Compose reads the .env next to this file, and apps/api/.env is the API's.
 # Port 5433 on the host, so it does not clash with a PostgreSQL installed on the machine.
 services:
   postgres:

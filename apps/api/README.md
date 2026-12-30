@@ -1,19 +1,21 @@
-# Marketplate API
+# Feria API
 
-Backend NestJS 12 + Prisma 7 + SQLite, tổ chức theo kiểu modular monolith với các module `identity`, `shops`, `catalog`, `media`, `inventory` và `orders`. Tổng quan dự án ở [README gốc](../../README.md). Hướng dẫn từng bước cho PowerShell ở [docs/installation.md](../../docs/installation.md).
+Backend NestJS 12 + Prisma 7 + PostgreSQL 18, tổ chức theo kiểu modular monolith với các module `identity`, `shops`, `catalog`, `media`, `inventory`, `cart` và `orders`. Tổng quan dự án ở [README gốc](../../README.md). Hướng dẫn từng bước cho PowerShell ở [docs/guide/installation.md](../../docs/guide/installation.md).
 
 ## Cài và chạy
 
-Chạy mọi lệnh trong `app/api`. Cần Node.js 24 trở lên. Trên PowerShell, dùng `npm.cmd` nếu `npm.ps1` bị chặn.
+Chạy lệnh trong `apps/api`, trừ `npm ci`. Cần Node.js 24 trở lên và PostgreSQL 18: `npm run db:up` khởi động một server bằng Docker, hoặc dùng bản cài trên máy và sửa hai URL database trong `.env`. Trên PowerShell, dùng `npm.cmd` nếu `npm.ps1` bị chặn.
 
 1. Tạo `.env` từ `.env.example`, rồi điền `JWT_ACCESS_SECRET` và `JWT_REFRESH_SECRET`. Hai giá trị phải khác nhau và dài ít nhất 32 byte; chạy lệnh dưới đây hai lần để sinh:
    ```bash
    node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
    ```
-2. Cài dependency, sinh Prisma client và tạo database:
+2. Cài thư viện (chạy ở thư mục gốc, một lần cho cả API và web; tự sinh Prisma client):
    ```bash
    npm ci
-   npm run db:generate
+   ```
+   Rồi tạo database, trong `apps/api`:
+   ```bash
    npm run db:deploy
    ```
 3. Chạy:
@@ -25,15 +27,19 @@ API chạy ở http://localhost:3000 (đổi bằng `PORT`), không có tiền t
 
 Bản build: `npm run build`, rồi `npm run start:prod`. Khi triển khai, đặt `NODE_ENV=production`; production bắt buộc SMTP có TLS và HTTPS.
 
-Khi lấy code mới về, chạy lại `npm run db:generate` và `npm run db:deploy`. Nên backup database trước khi áp migration. Không reset database.
+Khi lấy code mới về, chạy lại `npm ci` ở thư mục gốc và `npm run db:deploy`. Nên backup database trước khi áp migration. Không reset database.
 
 ## Biến môi trường
 
 | Biến | Mặc định | Ý nghĩa |
 |---|---|---|
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | bắt buộc | Khoá ký token |
-| `DATABASE_URL` | `file:./dev.db` | File SQLite |
+| `DATABASE_URL` | `postgresql://postgres:postgres@localhost:5433/marketplace` | Database của API. Bắt buộc khi `NODE_ENV=production` |
+| `TEST_DATABASE_URL` | `postgresql://postgres:postgres@localhost:5433/postgres` | Server mà test tạo database tạm trên đó; tài khoản cần quyền `CREATEDB` |
 | `PORT` | `3000` | Cổng HTTP |
+| `TRUST_PROXY` | trống | Địa chỉ hoặc số lớp proxy được tin khi đọc IP của khách, xem [docs/backend/api.md](../../docs/backend/api.md) |
+| `OBSERVE_APP_KEY`, `OBSERVE_APP_SECRET` | trống | Khoá của `@nestjs/observe`; để trống thì không gửi gì |
+| `ADMIN_TWO_FACTOR` | `required` | Admin phải bật xác thực hai lớp mới dùng được quyền quản trị; `optional` chỉ dành cho bản chạy thử |
 | `IDENTITY_MAIL_TRANSPORT` | `outbox` | `outbox` chỉ lưu email vào bảng `IdentityMail`, không gửi; `smtp` gửi thật |
 | `IDENTITY_PUBLIC_APP_URL` | trống | URL frontend cho link xác minh/đổi email |
 | `MEDIA_STORAGE_PATH` | `./var/media` | Thư mục lưu ảnh upload |
@@ -50,7 +56,13 @@ Khi lấy code mới về, chạy lại `npm run db:generate` và `npm run db:de
 npm run identity:bootstrap-admin -- existing-user@example.com
 ```
 
-Lệnh chỉ nâng quyền khi hệ thống chưa có admin nào đang hoạt động. Sau khi nâng quyền, mọi phiên của tài khoản đó bị thu hồi, nên cần đăng nhập lại.
+Lệnh chỉ nâng quyền khi hệ thống chưa có admin nào đang hoạt động. Sau khi nâng quyền, mọi phiên của tài khoản đó bị thu hồi, nên cần đăng nhập lại, rồi bật xác thực hai lớp ở trang Bảo mật của web.
+
+Mất cả điện thoại lẫn mã dự phòng thì gỡ xác thực hai lớp bằng lệnh sau, rồi bật lại ngay:
+
+```bash
+npm run identity:reset-two-factor -- admin@example.com
+```
 
 ## Gửi email thật
 
@@ -62,7 +74,7 @@ SMTP_HOST=smtp.gmail.com
 SMTP_PORT=587
 SMTP_SECURE=false
 SMTP_REQUIRE_TLS=true
-SMTP_FROM="Marketplate <your-sender@gmail.com>"
+SMTP_FROM="Feria <your-sender@gmail.com>"
 SMTP_USER=your-sender@gmail.com
 SMTP_PASSWORD=your-google-app-password
 ```
@@ -80,14 +92,12 @@ npm test            # unit, integration và kiểm tra ranh giới kiến trúc
 npm run test:e2e    # e2e qua HTTP
 ```
 
-Test database dùng file SQLite tạm, không đụng tới `dev.db`. Test SMTP dùng server giả, không gửi email ra ngoài.
+Test tạo database tạm `mp_test_*` trên server của `TEST_DATABASE_URL` rồi xoá, không đụng tới database của bạn. Test SMTP dùng server giả, không gửi email ra ngoài.
 
 Trên Windows, chạy test từ đường dẫn có chữ ổ đĩa viết hoa (`D:\...`). Nếu terminal mở ở `d:\...`, vitest báo lỗi `Cannot read properties of undefined (reading 'config')` ở mọi spec.
 
 ## Tài liệu
 
-- [docs/API.md](../../docs/API.md): endpoint Identity
-- [docs/Catalog.md](../../docs/Catalog.md): Catalog
-- [docs/Orders.md](../../docs/Orders.md): Orders
-- [docs/struct.md](../../docs/struct.md): cấu trúc module, gồm Inventory
-- [docs/Architecture.md](../../docs/Architecture.md): kiến trúc và lộ trình
+- [docs/backend](../../docs/backend/README.md): cách đọc code, danh sách endpoint, database và từng module
+- [docs/arch](../../docs/arch/README.md): kiến trúc và lộ trình
+- [docs/diagram](../../docs/diagram/README.md): sơ đồ

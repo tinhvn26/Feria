@@ -1,77 +1,121 @@
-# Marketplate
+<h1>
+<img src="docs/images/banner.svg" width="880" alt="Feria: nhiều shop, một giỏ hàng. Sàn thương mại điện tử nhiều người bán, vẽ thành ba gian hàng trên một khu chợ treo cờ.">
+</h1>
 
-Sàn thương mại điện tử nhiều người bán, gồm backend NestJS và web Next.js cho người mua: mỗi người bán mở shop, đăng sản phẩm chờ duyệt, quản lý tồn kho ở nhiều kho; khách xem sản phẩm và đặt hàng, đơn tự tách theo shop rồi đi qua xác nhận, giao, nhận hoặc huỷ.
+**Feria** là sàn thương mại điện tử cho nhiều người bán. Tên lấy từ tiếng Tây Ban Nha, nghĩa là *hội chợ*: nhiều gian hàng tụ về một chỗ, khách xách một cái giỏ đi hết các gian, đặt một lần là xong.
 
-Dự án cá nhân, tập trung vào **kiến trúc backend và tính đúng của nghiệp vụ**: phân quyền theo chủ sở hữu, chống ghi đè khi sửa đồng thời, không bán vượt tồn kho, và giữ ranh giới giữa các module bằng test tự động.
+> [!NOTE]
+> Đây là dự án cá nhân, đang phát triển. Người mua trả tiền khi nhận hàng, chưa có thanh toán online.
 
-## Đã làm được
+[Ai dùng Feria](#ai-dùng-feria) · [Dạo một vòng](#dạo-một-vòng) · [Từ giỏ hàng tới cửa nhà](#từ-giỏ-hàng-tới-cửa-nhà) · [Đưa hàng lên sàn](#đưa-hàng-lên-sàn) · [Bên trong](#bên-trong) · [Chạy thử](#chạy-thử) · [Đang có gì](#đang-có-gì) · [Đọc thêm](#đọc-thêm)
 
-| Module | Chức năng |
+## Ai dùng Feria
+
+<p><img src="docs/images/roles.svg" width="880" alt="Người mua: một giỏ cho mọi shop, trả tiền khi nhận hàng, theo dõi và huỷ đơn, nhận hàng rồi chấm sao. Người bán: mở shop, đăng sản phẩm, quản lý nhiều kho, xác nhận và giao đơn, sửa hàng mà shop vẫn bán. Quản trị viên: duyệt sản phẩm lên sàn, quản lý danh mục, shop và người dùng, xem đơn và kho toàn sàn."></p>
+
+Chưa có tài khoản vẫn xem, tìm và bỏ hàng vào giỏ được. Đăng nhập rồi thì giỏ đi theo tài khoản.
+
+## Dạo một vòng
+
+| Trang chủ | Trang sản phẩm |
 |---|---|
-| **Identity** | Đăng ký, đăng nhập, phiên đăng nhập lưu DB, refresh token xoay vòng (dùng lại token cũ sẽ thu hồi cả phiên), quên mật khẩu bằng OTP email, xác minh và đổi email, quản trị role/khoá/xoá tài khoản, giới hạn tần suất theo IP |
-| **Shops** | Mở shop, kiểm tra quyền chủ shop, admin tạm khoá shop |
-| **Catalog** | Danh mục dạng cây, thương hiệu, sản phẩm và biến thể (SKU, giá VND, thuộc tính), luồng người bán gửi duyệt và admin duyệt, lịch sử thay đổi, tìm kiếm tiếng Việt, phân trang bằng cursor, báo giá |
-| **Media** | Upload ảnh PNG/JPEG/WebP, kiểm tra nội dung ảnh thật, tạo thumbnail, chặn xoá ảnh đang được sản phẩm dùng |
-| **Inventory** | Qua HTTP: nhiều kho cho mỗi shop, nhập, điều chỉnh, chuyển kho kèm sổ biến động, xem còn/hết hàng. Contract `INVENTORY_RESERVATIONS` (không có endpoint, module Orders gọi trực tiếp): giữ hàng có hạn (TTL), tự tách một đơn ra nhiều kho, xác nhận, xuất theo từng kho, huỷ. Worker tự giải phóng hàng giữ quá hạn, có thể chạy thành tiến trình riêng |
-| **Orders** | Checkout idempotent: báo giá theo giá hiện tại, giữ hàng, tách một lần đặt thành một đơn cho mỗi shop, lưu snapshot giá và địa chỉ. Vòng đời `PLACED → CONFIRMED → SHIPPED → DELIVERED`, huỷ trả hàng về kho (không huỷ được khi đã xuất kho). API riêng cho người mua, chủ shop và admin. Thanh toán COD, chưa có phí ship |
-| **Web (người mua)** | Trang chủ, tìm kiếm có bộ lọc, chi tiết sản phẩm và chọn biến thể, trang shop, giỏ hàng lưu ở trình duyệt và báo giá lại theo giá hiện tại, đặt hàng COD, xem và huỷ đơn. Tài khoản: đăng ký, đăng nhập, khôi phục mật khẩu, hồ sơ, đổi email, quản lý thiết bị đăng nhập. Token nằm trong cookie `httpOnly`, trình duyệt không đọc được |
-| **Web (người bán)** | Mở shop, đăng sản phẩm có phân loại và ảnh, gửi duyệt và xem lý do bị từ chối, quản lý kho và tồn kho, xác nhận, giao và huỷ đơn của shop |
-| **Web (quản trị)** | Duyệt sản phẩm kèm danh sách thay đổi so với bản đang bán, xử lý đơn toàn sàn, danh mục và thuộc tính phân loại, thương hiệu, tạm khoá shop, khoá và đổi vai trò người dùng |
+| ![Trang chủ: danh mục bên trái, sản phẩm gợi ý bên phải](docs/images/web-home.webp) | ![Trang sản phẩm: ảnh, giá, chọn màu và kích cỡ, nút mua ngay](docs/images/web-product.webp) |
+| **Kênh người bán** | **Trang quản trị** |
+| ![Kênh người bán: danh sách sản phẩm của shop và trạng thái](docs/images/web-seller.webp) | ![Trang quản trị: sản phẩm chờ duyệt, nút duyệt và từ chối](docs/images/web-admin.webp) |
 
-Chưa làm: giao diện cho sản phẩm và kho của chính sàn (hiện chỉ có API), module Cart phía server, thanh toán online, Notifications.
+## Từ giỏ hàng tới cửa nhà
 
-## Điểm kỹ thuật
+Bỏ hàng của mấy shop vào chung một giỏ, bấm đặt một lần. Feria tự chia thành từng đơn, mỗi shop lo đơn của mình.
 
-- **Modular monolith + Clean Architecture trong từng module.** Mỗi module có các tầng `domain → application → infrastructure / presentation`. Module khác chỉ được gọi qua `contracts/`. `test/architecture.spec.ts` sẽ fail nếu domain/application import NestJS, Prisma, biến môi trường, tầng ngoài, hoặc code riêng của module khác.
-- **Không bán vượt tồn.** Ràng buộc `0 ≤ reserved ≤ onHand` có ở ba lớp: domain, compare-and-set theo version khi ghi, và `CHECK` trong database. Có test bắn 12 yêu cầu giữ hàng cùng lúc vào 5 đơn vị tồn, và đúng 5 yêu cầu thành công.
-- **Idempotency.** Giữ hàng và đặt hàng theo idempotency key: gửi lại đúng yêu cầu thì nhận lại kết quả cũ, gửi khác nội dung thì bị từ chối. Bấm cùng một thao tác trên đơn hai lần trả về đơn hiện tại, không báo lỗi.
-- **Checkout kiểu saga.** Báo giá, giữ hàng từng shop, báo giá lại, rồi mới ghi đơn. Bước nào lỗi thì trả lại phần hàng đã giữ. Quyền và trạng thái tài khoản, shop được kiểm tra lại bên trong transaction ghi.
-- **Bảo mật tài khoản.** Mật khẩu hash bằng scrypt theo khuyến nghị OWASP. Mỗi request kiểm tra phiên và trạng thái tài khoản ở thời điểm đó. Đổi mật khẩu hoặc role thì thu hồi mọi phiên. Không thể khoá hay xoá admin cuối cùng.
-- **Email outbox.** Email được ghi cùng transaction với thao tác tạo ra nó, worker gửi qua SMTP và thử lại với thời gian chờ tăng dần.
-- **Migration viết tay** có `CHECK` constraint, nâng cấp dữ liệu cũ mà không reset database.
+<p><img src="docs/images/order-flow.svg" width="880" alt="Giỏ có món của hai shop, đặt một lần thành hai đơn. Mỗi đơn đi qua: Chờ xác nhận, Đã xác nhận, Đang giao, Đã giao. Hàng được giữ khi đặt và trừ khỏi kho khi shop giao. Huỷ đơn thì hàng quay về kho. Nhận hàng rồi mới đánh giá được, mỗi món một lần."></p>
 
-## Công nghệ
+Nhiều người giành nhau món cuối cùng cũng không sao: ai đặt được là chắc có hàng.
 
-NestJS 12 · TypeScript · Prisma 7 · SQLite (better-sqlite3) · Vitest · Supertest · class-validator · Nodemailer · sharp · Next.js 16 · React 19 · Tailwind CSS 4
+<p><img src="docs/images/no-oversell.svg" width="880" alt="12 người cùng bấm, kho còn 5 món: 5 người giữ được hàng, 7 người nhận báo hết hàng."></p>
+
+## Đưa hàng lên sàn
+
+Sản phẩm nào cũng được quản trị viên xem trước khi lên sàn. Sửa hàng đang bán cũng vậy, và trong lúc chờ, khách vẫn mua bản cũ như thường.
+
+<p><img src="docs/images/product-review.svg" width="880" alt="Bốn bước: người bán sửa trên bản riêng, chờ duyệt, admin duyệt, lên sàn. Trong lúc chờ, khách vẫn thấy và mua được bản cũ. Bị từ chối thì có lý do, sửa rồi gửi lại."></p>
+
+## Bên trong
+
+<p><img src="docs/images/architecture.svg" width="880" alt="Hệ thống vẽ như một sạp hàng. Mái sạp là trang web, người dùng mở bằng trình duyệt. Dưới mái là máy chủ với các kệ: đơn hàng, giỏ hàng và kho, sản phẩm, ảnh, shop, tài khoản; kệ trên lấy đồ ở kệ dưới. Việc chạy nền gửi email và trả hàng giữ quá hạn về kho. Dưới cùng là cơ sở dữ liệu PostgreSQL, ổ đĩa chứa ảnh và email."></p>
+
+Trang web viết bằng **Next.js**, máy chủ viết bằng **NestJS**, cả hai bằng **TypeScript**. Dữ liệu nằm trong **PostgreSQL**. Muốn biết vì sao chia như vậy: [docs/arch](docs/arch/README.md).
 
 ## Chạy thử
 
-Cần Node.js 24 trở lên. Backend chạy ở cổng `3000`, web ở cổng `3001`.
+Cần Node.js 24 và Docker. Làm lần đầu thì nên theo [hướng dẫn từng bước](docs/guide/installation.md).
 
-- Backend: [app/api/README.md](app/api/README.md)
-- Frontend: [app/web/README.md](app/web/README.md)
-- Hướng dẫn đầy đủ từng bước (PowerShell): [docs/installation.md](docs/installation.md)
+<details>
+<summary><b>Các lệnh, cho ai đã quen</b></summary>
 
-## Kiểm thử
+**1. Chạy API**
 
-Backend có 816 unit/integration test và 160 e2e test qua HTTP. Integration test chạy trên SQLite tạm, áp dụng toàn bộ migration thật. Web có 68 test cho logic giỏ hàng, bộ lọc, chọn biến thể, đặt hàng và ranh giới giữa các feature.
-
-```bash
-cd app/api
-npm test           # unit + integration + kiểm tra kiến trúc
-npm run test:e2e   # e2e qua HTTP
-
-cd app/web
-npm test           # logic phía web + kiểm tra kiến trúc
+```sh
+git clone https://github.com/tinhvn26/Marketplace.git
+cd Marketplace
+npm ci
+cd apps/api
+cp .env.example .env
 ```
 
-## Tài liệu
+Mở `.env`, điền `JWT_ACCESS_SECRET` và `JWT_REFRESH_SECRET` bằng hai chuỗi khác nhau. Mỗi lần chạy lệnh này được một chuỗi:
 
-| File | Nội dung |
+```sh
+node -e "console.log(require('node:crypto').randomBytes(32).toString('hex'))"
+```
+
+Rồi tạo database và chạy:
+
+```sh
+npm run db:up
+npm run db:deploy
+npm run build
+npm run start:prod
+```
+
+**2. Chạy web**, trong terminal thứ hai:
+
+```sh
+cd Marketplace/apps/web
+cp .env.example .env
+npm run dev
+```
+
+| Mở | Địa chỉ |
 |---|---|
-| [docs/Architecture.md](docs/Architecture.md) | Kiến trúc, ranh giới module, lộ trình |
-| [docs/backend.md](docs/backend.md) | Cách đọc code backend |
-| [docs/struct.md](docs/struct.md) | Cây thư mục và vai trò từng phần |
-| [docs/API.md](docs/API.md) | Endpoint Identity và ví dụ request |
-| [docs/Catalog.md](docs/Catalog.md) | Thiết kế Catalog |
-| [docs/Orders.md](docs/Orders.md) | Vòng đời đơn, luồng đặt hàng, API và mã lỗi của Orders |
-| [docs/installation.md](docs/installation.md) | Cài đặt chi tiết |
+| Trang mua hàng | http://localhost:3001 |
+| Kênh người bán | http://localhost:3001/seller |
+| Trang quản trị | http://localhost:3001/admin |
+| API | http://localhost:3000/catalog/products |
 
-## Cấu trúc repo
+</details>
 
-```text
-app/
-├── api/   # Backend NestJS: src/modules/{identity,shops,catalog,media,inventory,orders}
-└── web/   # Frontend Next.js: app/ (route), features/{auth,account,catalog,cart,checkout,orders,policies}, shared/
-docs/      # Tài liệu thiết kế
-```
+Lúc mới cài, sàn chưa có sản phẩm nào: [tạo quản trị viên đầu tiên](docs/guide/installation.md#4-chạy-và-thử-backend), thêm danh mục, rồi mở shop và đăng hàng. Đưa lên server: [hướng dẫn deploy](docs/guide/deploy.md).
+
+## Đang có gì
+
+| Đã chạy được | Chưa có |
+|---|---|
+| Tìm kiếm, lọc, giỏ hàng, đặt hàng nhiều shop | Thanh toán online |
+| Theo dõi, huỷ đơn, đánh giá | Phí ship, mã giảm giá |
+| Kênh người bán: sản phẩm, kho, đơn hàng | Thông báo khi đơn đổi trạng thái |
+| Trang quản trị, đăng nhập hai lớp | Giao diện cho hàng của chính Feria |
+
+Dự định tiếp theo: [docs/arch/roadmap.md](docs/arch/roadmap.md).
+
+## Đọc thêm
+
+| Muốn | Đọc |
+|---|---|
+| Hiểu dự án được chia ra sao | [docs/arch](docs/arch/README.md) |
+| Sửa máy chủ | [docs/backend](docs/backend/README.md) |
+| Sửa trang web | [docs/frontend](docs/frontend/README.md) |
+| Xem sơ đồ chi tiết | [docs/diagram](docs/diagram/README.md) |
+
+## Giấy phép
+
+Repo chưa chọn giấy phép sử dụng. Ảnh sản phẩm trong các hình chụp web lấy từ [Unsplash](https://unsplash.com). Font Be Vietnam Pro theo [SIL Open Font License](apps/web/assets/fonts/OFL.txt), icon trên web của [Lucide](https://lucide.dev) theo giấy phép ISC. Hình 3D trong README tự vẽ cho dự án này.

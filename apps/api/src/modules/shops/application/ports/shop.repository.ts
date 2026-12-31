@@ -1,8 +1,13 @@
 import type { ShopActor } from '../../contracts/shops.api.js';
 import type { Shop, ShopStatus } from '../../domain/entities/shop.js';
-import type { ShopAccount } from '../../domain/policies/shop-access.policy.js';
+import type { UserRole } from '../../../identity/contracts/identity.roles.js';
 
 export const SHOP_REPOSITORY = Symbol('SHOP_REPOSITORY');
+
+export interface ShopAccount {
+  id: string;
+  role: UserRole;
+}
 
 export interface ShopWithOwnerState {
   shop: Shop;

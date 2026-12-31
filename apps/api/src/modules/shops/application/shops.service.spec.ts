@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ShopsService } from './shops.service.js';
-import type { ShopRepository, ShopStore } from './ports/shop.repository.js';
+import type {
+  ShopAccount,
+  ShopRepository,
+  ShopStore,
+} from './ports/shop.repository.js';
 import { createShop } from '../domain/entities/shop.js';
 import type { Shop } from '../domain/entities/shop.js';
-import type { ShopAccount } from '../domain/policies/shop-access.policy.js';
 import {
   ShopAccessDeniedError,
   ShopNotFoundError,

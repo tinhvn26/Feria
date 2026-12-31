@@ -1,11 +1,10 @@
+import type { ShopState } from '../../../shops/contracts/shops.api.js';
 import type { MediaActor } from '../../contracts/media.api.js';
 import type { MediaAsset } from '../../domain/entities/media-asset.js';
 
 export interface MediaAccessReader {
   isActiveAccount(actor: MediaActor): Promise<boolean>;
-  findShopState(
-    shopId: string,
-  ): Promise<{ ownerId: string; sellable: boolean } | null>;
+  findShopState(shopId: string): Promise<ShopState | null>;
 }
 
 export interface MediaTransaction {

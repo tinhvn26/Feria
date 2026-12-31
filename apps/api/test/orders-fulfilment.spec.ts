@@ -17,6 +17,8 @@ import {
   OrderVersionConflictError,
 } from '../src/modules/orders/domain/errors/order.errors.js';
 import {
+  ShopAccessDeniedError,
+  ShopNotFoundError,
   ShopUnavailableError,
   type ShopAccess,
 } from '../src/modules/shops/contracts/shops.api.js';
@@ -229,16 +231,30 @@ describe('Order buyer and fulfilment services', () => {
     expect(list.items.map((o) => o.shopId)).toEqual(['s2']);
   });
 
-  it('rechecks the shop inside the write transaction', async () => {
-    const { order } = await place();
-    store.beforeNextRun = () =>
-      store.shops.set('s1', { ownerId: seller.userId, sellable: false });
+  it.each([
+    [
+      'was closed',
+      () => store.shops.set('s1', { ownerId: seller.userId, sellable: false }),
+      ShopUnavailableError,
+    ],
+    [
+      'has a new owner',
+      () => store.shops.set('s1', { ownerId: other.userId, sellable: true }),
+      ShopAccessDeniedError,
+    ],
+    ['is gone', () => store.shops.delete('s1'), ShopNotFoundError],
+  ])(
+    'refuses inside the write transaction when the shop %s',
+    async (_change, change, error) => {
+      const { order } = await place();
+      store.beforeNextRun = change;
 
-    await expect(
-      fulfilment.confirm(s1, order.id, { version: 0 }, seller),
-    ).rejects.toThrow(ShopUnavailableError);
-    expect(store.orders.get(order.id)!.status).toBe('PLACED');
-  });
+      await expect(
+        fulfilment.confirm(s1, order.id, { version: 0 }, seller),
+      ).rejects.toThrow(error);
+      expect(store.orders.get(order.id)!.status).toBe('PLACED');
+    },
+  );
 
   it('lets an admin handle platform orders and suspended shops', async () => {
     const { order: platformOrder } = await place(['vp']);

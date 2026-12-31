@@ -19,10 +19,7 @@ import type {
   MediaStorage,
   MediaTransaction,
 } from './ports/media.ports.js';
-import {
-  ShopNotFoundError,
-  ShopUnavailableError,
-} from '../../shops/contracts/shops.api.js';
+import { assertShopManageable } from '../../shops/contracts/shops.api.js';
 import { isUserRole } from '../../identity/contracts/identity.roles.js';
 
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -157,11 +154,7 @@ export class MediaService implements MediaAssets {
       if (actor.role !== 'ADMIN') throw new MediaForbiddenError('Chỉ quản trị viên mới có thể thao tác với media của nền tảng');
       return;
     }
-    const shop = await tx.access.findShopState(shopId);
-    if (!shop) throw new ShopNotFoundError();
-    if (actor.role !== 'ADMIN' && shop.ownerId !== actor.userId)
-      throw new MediaForbiddenError('Chỉ chủ cửa hàng mới có thể thao tác với media của cửa hàng');
-    if (!shop.sellable) throw new ShopUnavailableError();
+    assertShopManageable(await tx.access.findShopState(shopId), actor);
   }
 
   private resolve(asset: MediaAsset): ResolvedMediaAsset {

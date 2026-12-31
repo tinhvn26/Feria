@@ -69,10 +69,10 @@ identity/
 
 ```text
 shops/
-├── contracts/shops.api.ts            # SHOP_ACCESS: requireManageable, assertSellable; ShopActor; lỗi
+├── contracts/shops.api.ts            # SHOP_ACCESS, luật quyền shop (assertShopManageable, mayManageShop), ShopActor, ShopState, lỗi
 ├── contracts/shops.persistence.ts    # findShopState, findShopNames, sellableShopWhere/-IdsSql cho adapter module khác
-├── domain/                           # entities/shop.ts, errors/, policies/shop-access.policy.ts
-├── application/                      # shops.service.ts (luật phân quyền, hiện thực SHOP_ACCESS), ports/shop.repository.ts
+├── domain/                           # entities/shop.ts, errors/, policies/shop-access.policy.ts (luật quyền shop)
+├── application/                      # shops.service.ts (hiện thực SHOP_ACCESS), ports/shop.repository.ts
 ├── infrastructure/persistence/       # prisma-shop.repository.ts (chỉ đọc/ghi + transaction), shop.persistence.ts
 └── presentation/http/                # shops, admin-shops controller; dto, guard, decorator, filter
 ```

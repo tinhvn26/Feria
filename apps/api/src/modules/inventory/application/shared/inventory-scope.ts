@@ -2,11 +2,7 @@ import type {
   ShopAccess,
   ShopActor,
 } from '../../../shops/contracts/shops.api.js';
-import {
-  ShopAccessDeniedError,
-  ShopNotFoundError,
-  ShopUnavailableError,
-} from '../../../shops/contracts/shops.api.js';
+import { assertShopManageable } from '../../../shops/contracts/shops.api.js';
 import { InventoryAccessDeniedError } from '../../domain/errors/inventory.errors.js';
 import type { InventoryAccessReader } from '../ports/inventory-access.reader.js';
 
@@ -39,9 +35,5 @@ export async function recheckScope(
     if (actor.role !== 'ADMIN') throw new InventoryAccessDeniedError();
     return;
   }
-  const shop = await access.findShopState(scope.shopId);
-  if (!shop) throw new ShopNotFoundError();
-  if (actor.role !== 'ADMIN' && shop.ownerId !== actor.userId)
-    throw new ShopAccessDeniedError();
-  if (!shop.sellable) throw new ShopUnavailableError();
+  assertShopManageable(await access.findShopState(scope.shopId), actor);
 }

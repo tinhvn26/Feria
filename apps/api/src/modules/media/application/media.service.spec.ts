@@ -6,6 +6,7 @@ import {
   MediaInUseError,
 } from '../domain/errors/media.errors.js';
 import {
+  ShopAccessDeniedError,
   ShopNotFoundError,
   ShopUnavailableError,
 } from '../../shops/contracts/shops.api.js';
@@ -169,7 +170,7 @@ describe('MediaService ownership and persistence boundaries', () => {
 
   it.each([
     ['the account was locked', { active: false }, MediaForbiddenError],
-    ['the shop has a new owner', { ownerId: 'other' }, MediaForbiddenError],
+    ['the shop has a new owner', { ownerId: 'other' }, ShopAccessDeniedError],
     ['the shop was closed', { sellable: false }, ShopUnavailableError],
     ['the shop is gone', { gone: true }, ShopNotFoundError],
   ] as const)(

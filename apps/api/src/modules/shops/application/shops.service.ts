@@ -15,12 +15,12 @@ import {
   ShopVersionConflictError,
 } from '../domain/errors/shop.errors.js';
 import {
+  assertShopManageable,
   isSellableShop,
-  mayManageShop,
 } from '../domain/policies/shop-access.policy.js';
-import type { ShopAccount } from '../domain/policies/shop-access.policy.js';
 import type {
   AdminShopQuery,
+  ShopAccount,
   ShopRepository,
   ShopStore,
 } from './ports/shop.repository.js';
@@ -182,10 +182,11 @@ export class ShopsService implements ShopAccess {
     const account = await this.account(store, actor);
     const found = await store.findWithOwnerState(id);
     if (!found) throw new ShopNotFoundError();
-    if (!mayManageShop(found.shop.ownerId, account))
-      throw new ShopAccessDeniedError();
-    if (!isSellableShop(found.shop, found.ownerActive))
-      throw new ShopUnavailableError();
-    return found.shop;
+    const { shop, ownerActive } = found;
+    assertShopManageable(
+      { ownerId: shop.ownerId, sellable: isSellableShop(shop, ownerActive) },
+      { userId: account.id, role: account.role },
+    );
+    return shop;
   }
 }

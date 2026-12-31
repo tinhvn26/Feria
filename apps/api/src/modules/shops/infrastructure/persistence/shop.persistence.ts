@@ -5,7 +5,10 @@ import {
   activeAccountWhere,
 } from '../../../identity/contracts/identity.persistence.js';
 import type { Shop } from '../../domain/entities/shop.js';
-import { isSellableShop } from '../../domain/policies/shop-access.policy.js';
+import {
+  isSellableShop,
+  type ShopState,
+} from '../../domain/policies/shop-access.policy.js';
 import type { ShopWithOwnerState } from '../../application/ports/shop.repository.js';
 
 type Database = Prisma.TransactionClient;
@@ -47,7 +50,7 @@ export async function findShopNames(db: Database, ids: readonly string[]): Promi
   return new Map(shops.map((shop) => [shop.id, shop.name]));
 }
 
-export async function findShopState(db: Database, shopId: string): Promise<{ ownerId: string; sellable: boolean } | null> {
+export async function findShopState(db: Database, shopId: string): Promise<ShopState | null> {
   const [found] = await findShopsWithOwnerState(db, [shopId]);
   return found
     ? {

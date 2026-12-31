@@ -10,12 +10,12 @@ import {
 import type { ShopActor } from '../../contracts/shops.api.js';
 import type {
   AdminShopQuery,
+  ShopAccount,
   ShopRepository,
   ShopStore,
   ShopWithOwnerState,
 } from '../../application/ports/shop.repository.js';
 import type { Shop } from '../../domain/entities/shop.js';
-import type { ShopAccount } from '../../domain/policies/shop-access.policy.js';
 import {
   ShopAccessDeniedError,
   ShopConflictError,

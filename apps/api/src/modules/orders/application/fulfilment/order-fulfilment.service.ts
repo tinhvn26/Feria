@@ -1,8 +1,6 @@
 import type { TransactionReservations } from '../../../inventory/contracts/inventory.api.js';
 import {
-  ShopAccessDeniedError,
-  ShopNotFoundError,
-  ShopUnavailableError,
+  assertShopManageable,
   type ShopAccess,
 } from '../../../shops/contracts/shops.api.js';
 import type { Order } from '../../domain/entities/order.js';
@@ -99,7 +97,6 @@ export class OrderFulfilmentService {
       next: (order, now) => order.ship(now),
       stock: async (reservations, order) => {
         const { allocations } = await reservations.get(order.reservationId);
-        // Orders shipped before stock shared this transaction may be half shipped.
         const pending = new Set(
           allocations.filter((a) => !a.shipped).map((a) => a.warehouseId),
         );
@@ -181,9 +178,5 @@ async function recheck(
     if (actor.role !== 'ADMIN') throw new OrderAccessDeniedError();
     return;
   }
-  const shop = await access.findShopState(scope.shopId);
-  if (!shop) throw new ShopNotFoundError();
-  if (actor.role !== 'ADMIN' && shop.ownerId !== actor.userId)
-    throw new ShopAccessDeniedError();
-  if (!shop.sellable) throw new ShopUnavailableError();
+  assertShopManageable(await access.findShopState(scope.shopId), actor);
 }

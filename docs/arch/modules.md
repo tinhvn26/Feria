@@ -44,6 +44,7 @@ Module khác chỉ được gọi qua thư mục `contracts/`.
 | `inventory.persistence.ts` | Inventory | `reservationsInTransaction`: đọc, xác nhận, xuất, huỷ hàng giữ trong transaction của module khác |
 | `cart.persistence.ts` | Cart | `removeCartLines`: xoá các món vừa mua khỏi giỏ trong transaction lưu đơn |
 | `SHOP_ACCESS` | Shops | `requireManageable`, `assertSellable` |
+| `shops.api.ts` | Shops | `assertShopManageable`, `mayManageShop`: luật quyền shop duy nhất, không viết tay ở module khác |
 | `MEDIA_ASSETS` | Media | `resolveForShop`: kiểm tra quyền, lấy URL chuẩn của ảnh theo `assetId` |
 | `CATALOG_PRICING` | Catalog | Báo giá hiện tại theo variant |
 | `CATALOG_VARIANTS` | Catalog | Cho biết variant thuộc shop nào |

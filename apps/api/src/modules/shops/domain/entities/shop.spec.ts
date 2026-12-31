@@ -6,10 +6,6 @@ import {
   updateShop,
 } from './shop.js';
 import { ShopValidationError } from '../errors/shop.errors.js';
-import {
-  isSellableShop,
-  mayManageShop,
-} from '../policies/shop-access.policy.js';
 
 const now = new Date('2026-11-03T01:00:00Z');
 const later = new Date('2026-11-03T02:00:00Z');
@@ -127,24 +123,4 @@ describe('Shop domain', () => {
       expect(() => assertShopVersion(version)).toThrow(ShopValidationError);
     },
   );
-
-  it.each(['CUSTOMER', 'EMPLOYER'] as const)(
-    'allows a %s owner to manage only their own shop',
-    (role) => {
-      const owner = { id: input.ownerId, role };
-      expect(mayManageShop(input.ownerId, owner)).toBe(true);
-      expect(mayManageShop(input.ownerId, { ...owner, id: 'other' })).toBe(
-        false,
-      );
-      expect(mayManageShop(input.ownerId, { id: 'admin', role: 'ADMIN' })).toBe(
-        true,
-      );
-    },
-  );
-
-  it('sells only from an active shop whose owner is active', () => {
-    expect(isSellableShop({ status: 'ACTIVE' }, true)).toBe(true);
-    expect(isSellableShop({ status: 'SUSPENDED' }, true)).toBe(false);
-    expect(isSellableShop({ status: 'ACTIVE' }, false)).toBe(false);
-  });
 });

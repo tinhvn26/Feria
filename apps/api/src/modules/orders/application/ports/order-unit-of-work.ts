@@ -1,5 +1,8 @@
 import type { TransactionReservations } from '../../../inventory/contracts/inventory.api.js';
-import type { ShopActor } from '../../../shops/contracts/shops.api.js';
+import type {
+  ShopActor,
+  ShopState,
+} from '../../../shops/contracts/shops.api.js';
 import type { OrderReview } from '../../domain/entities/order-review.js';
 import type { Order, OrderStatus } from '../../domain/entities/order.js';
 
@@ -24,10 +27,7 @@ export interface OrderListQuery {
 }
 
 export interface OrderStore {
-  findCheckout(
-    buyerId: string,
-    idempotencyKey: string,
-  ): Promise<{ checkout: OrderCheckoutRecord; orders: Order[] } | null>;
+  findCheckout(buyerId: string, idempotencyKey: string): Promise<{ checkout: OrderCheckoutRecord; orders: Order[] } | null>;
   insertCheckout(checkout: OrderCheckoutRecord, orders: Order[]): Promise<void>;
   findById(id: string): Promise<Order | null>;
   list(query: OrderListQuery): Promise<{ items: Order[]; total: number }>;
@@ -36,7 +36,7 @@ export interface OrderStore {
 
 export interface OrderAccessReader {
   isActiveAccount(actor: OrderActor): Promise<boolean>;
-  findShopState(shopId: string): Promise<{ ownerId: string; sellable: boolean } | null>;
+  findShopState(shopId: string): Promise<ShopState | null>;
 }
 
 export interface ProductReviewRecord extends OrderReview {
@@ -47,11 +47,7 @@ export interface ProductReviewRecord extends OrderReview {
 export interface OrderReviewStore {
   insert(review: OrderReview): Promise<void>;
   listByOrder(orderId: string): Promise<OrderReview[]>;
-  listByProduct(query: {
-    productId: string;
-    page: number;
-    limit: number;
-  }): Promise<{
+  listByProduct(query: {productId: string; page: number; limit: number;}): Promise<{
     items: ProductReviewRecord[];
     total: number;
     average: number | null;

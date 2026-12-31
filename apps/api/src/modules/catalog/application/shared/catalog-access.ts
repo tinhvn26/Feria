@@ -1,8 +1,8 @@
+import { mayManageShop } from '../../../shops/contracts/shops.api.js';
 import { CatalogNotFoundError } from '../../domain/errors/catalog.errors.js';
 import type { CatalogAccessReader } from '../ports/catalog-access.reader.js';
 import type { CatalogMutationContext } from '../ports/catalog-actor.js';
 
-/** Checked inside the writing transaction: the account or shop may have changed since the guard ran. */
 export async function requireCatalogWrite(
   access: CatalogAccessReader,
   context: CatalogMutationContext,
@@ -17,9 +17,6 @@ export async function requireCatalogWrite(
     throw new CatalogNotFoundError('Cần chỉ định cửa hàng');
   if (!shopId) return;
   const shop = await access.findShopState(shopId);
-  if (
-    !shop?.sellable ||
-    (actor.role !== 'ADMIN' && shop.ownerId !== actor.userId)
-  )
+  if (!shop?.sellable || !mayManageShop(shop.ownerId, actor))
     throw new CatalogNotFoundError('Cửa hàng không khả dụng');
 }

@@ -23,6 +23,8 @@ Code: [apps/api/src/modules/shops](../../apps/api/src/modules/shops). Bảng: `S
 | `GET /admin/shops` | ADMIN | `q?` (tên hoặc slug), `status?`, `page?`, `limit?` (≤100). Trả `{items, total, page, limit, pages}`, mới nhất trước; mỗi item có `owner: {fullName, email, active}`, null nếu tài khoản chủ shop không còn |
 | `PATCH /admin/shops/:id/status` | ADMIN | `{version, status: ACTIVE / SUSPENDED}` |
 
+Luật "ai được thao tác trên shop" chỉ có một bản, ở [shop-access.policy.ts](../../apps/api/src/modules/shops/domain/policies/shop-access.policy.ts). Module khác gọi hàm đó, không tự so `ownerId`. Đổi luật (ví dụ thêm nhân viên shop) thì sửa ở đây.
+
 Khi shop bị SUSPENDED hoặc chủ shop bị khoá/xoá, sản phẩm của shop biến mất khỏi kết quả bán, không báo giá được, và mọi thao tác quản lý shop đều bị chặn.
 
 ## Module khác dùng gì
@@ -30,6 +32,8 @@ Khi shop bị SUSPENDED hoặc chủ shop bị khoá/xoá, sản phẩm của sh
 | Contract | Dùng để |
 |---|---|
 | `SHOP_ACCESS.requireManageable(shopId, actor)` | Chặn người không phải chủ shop, shop không tồn tại hoặc đang bị khoá |
+| `assertShopManageable(shop, actor)` | Cùng luật với `requireManageable`, dùng khi kiểm tra lại trong transaction ghi: `shop` lấy từ `findShopState` |
+| `mayManageShop(ownerId, actor)` | Chỉ hỏi có quyền không, để Catalog tự trả `404` thay vì lộ lý do |
 | `SHOP_ACCESS.assertSellable(shopIds)` | Chặn hàng của shop không được bán |
 | `shops.persistence.ts` | Kiểm tra shop ngay trong transaction của module gọi, lọc shop còn bán, đọc tên shop |
 

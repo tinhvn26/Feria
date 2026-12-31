@@ -19,7 +19,10 @@ import {
   MediaForbiddenError,
   MediaInUseError,
 } from '../../domain/errors/media.errors.js';
-import { ShopUnavailableError } from '../../../shops/contracts/shops.api.js';
+import {
+  ShopAccessDeniedError,
+  ShopUnavailableError,
+} from '../../../shops/contracts/shops.api.js';
 import { PrismaMediaRepository } from './prisma-media.repository.js';
 
 describe('PrismaMediaRepository live authorization and usage transactions', () => {
@@ -111,7 +114,7 @@ describe('PrismaMediaRepository live authorization and usage transactions', () =
       data: { ownerId: otherId },
     });
     await expect(upload()).rejects.toBeInstanceOf(
-      MediaForbiddenError,
+      ShopAccessDeniedError,
     );
     expect(await prisma.mediaAsset.count()).toBe(0);
   });
@@ -123,7 +126,7 @@ describe('PrismaMediaRepository live authorization and usage transactions', () =
       data: { ownerId: otherId },
     });
     await expect(service.delete(id, actor)).rejects.toBeInstanceOf(
-      MediaForbiddenError,
+      ShopAccessDeniedError,
     );
     expect((await repository.findById(id))?.status).toBe('READY');
   });

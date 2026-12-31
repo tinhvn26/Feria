@@ -119,6 +119,10 @@ export function changeUserPassword(user: User, passwordHash: string, now: Date):
   };
 }
 
+export function verifyUserEmail(user: User, now: Date): User {
+  return { ...user, emailVerifiedAt: now, updatedAt: now };
+}
+
 export function changeUserEmail(user: User, emailNormalized: string, now: Date): User {
   if (emailNormalized === user.emailNormalized) {
     throw new InvalidAccountInputError('Email mới phải khác email hiện tại');
@@ -126,7 +130,7 @@ export function changeUserEmail(user: User, emailNormalized: string, now: Date):
   return {
     ...user,
     emailNormalized,
-    emailVerifiedAt: null,
+    emailVerifiedAt: now,
     authVersion: user.authVersion + 1,
     updatedAt: now,
   };

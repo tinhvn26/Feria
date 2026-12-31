@@ -1,13 +1,21 @@
 import { createHash, createHmac } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { fakeUserStore } from '../../../../../test/support/fake-user-store.js';
+import {
+  issueAccountAction,
+  type AccountAction,
+} from '../../domain/entities/account-action.js';
 import type { User } from '../../domain/entities/user.js';
 import {
   EmailAlreadyExistsError,
   GuessablePasswordError,
 } from '../../domain/errors/auth.errors.js';
 import { TooManyPasswordAttemptsError } from '../../domain/errors/users.errors.js';
-import type { UserReader } from '../ports/user.repository.js';
 import type { AccountActionMessageBuilder } from '../ports/account-action-message-builder.js';
+import type {
+  AccountActionLock,
+  AccountActionStore,
+} from '../ports/account-action.repository.js';
 import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
 import {
   EmailChangeTooSoonError,
@@ -21,15 +29,17 @@ import { AccountActionsService } from './account-actions.service.js';
 const resetOtpSecret = 'test-reset-otp-secret-at-least-32-bytes';
 const otp = 'K7QM4TXP';
 
-function challenge(email = 'user@example.com', id = 'action-1') {
-  return {
-    id,
-    tokenHash: createHmac('sha256', resetOtpSecret)
-      .update(
-        JSON.stringify(['marketplace:password-reset:otp:v1', id, email, otp]),
-      )
-      .digest('hex'),
-  };
+const linkToken = 'a'.repeat(43);
+const linkHash = createHash('sha256').update(linkToken).digest('hex');
+const now = new Date('2026-10-08T10:00:00.000Z');
+const minutes = (count: number) => new Date(now.getTime() + count * 60_000);
+
+function otpHash(email = 'user@example.com', id = 'action-1') {
+  return createHmac('sha256', resetOtpSecret)
+    .update(
+      JSON.stringify(['marketplace:password-reset:otp:v1', id, email, otp]),
+    )
+    .digest('hex');
 }
 
 function fixture(overrides: Partial<User> = {}) {
@@ -43,19 +53,12 @@ function fixture(overrides: Partial<User> = {}) {
     role: 'CUSTOMER',
     emailVerifiedAt: null,
     authVersion: 3,
-    createdAt: new Date(),
-    updatedAt: new Date(),
+    createdAt: now,
+    updatedAt: now,
     deletedAt: null,
     ...overrides,
   };
-  const users = {
-    findById: vi
-      .fn<(id: string) => Promise<User | null>>()
-      .mockResolvedValue(user),
-    findByEmail: vi
-      .fn<(email: string) => Promise<User | null>>()
-      .mockResolvedValue(user),
-  } satisfies UserReader;
+  const users = fakeUserStore(user);
   const passwords = {
     hash: vi
       .fn<(password: string) => Promise<string>>()
@@ -64,14 +67,40 @@ function fixture(overrides: Partial<User> = {}) {
       .fn<(password: string, hash: string) => Promise<boolean>>()
       .mockResolvedValue(true),
   };
-  const actions = {
-    queue: vi.fn().mockResolvedValue(true),
-    isValid: vi.fn().mockResolvedValue(true),
-    claimPasswordResetAttempt: vi.fn().mockResolvedValue(challenge()),
-    verifyEmail: vi.fn().mockResolvedValue(undefined),
-    resetPassword: vi.fn().mockResolvedValue(undefined),
-    changeEmail: vi.fn().mockResolvedValue(undefined),
-  };
+  const store = {
+    ...users,
+    isEmailTaken: vi
+      .fn<AccountActionStore['isEmailTaken']>()
+      .mockResolvedValue(false),
+    findByTokenHash: vi
+      .fn<AccountActionStore['findByTokenHash']>()
+      .mockResolvedValue(null),
+    findLatest: vi
+      .fn<AccountActionStore['findLatest']>()
+      .mockResolvedValue(null),
+    create: vi.fn<AccountActionStore['create']>().mockResolvedValue(undefined),
+    recordAttempt: vi
+      .fn<AccountActionStore['recordAttempt']>()
+      .mockResolvedValue(undefined),
+    consume: vi.fn<AccountActionStore['consume']>().mockResolvedValue(undefined),
+    retire: vi.fn<AccountActionStore['retire']>().mockResolvedValue(undefined),
+  } satisfies AccountActionStore;
+  const transaction = vi.fn(
+    <T>(
+      _lock: AccountActionLock,
+      work: (store: AccountActionStore) => Promise<T>,
+    ) => work(store),
+  );
+  const issued = (overrides: Partial<AccountAction> = {}): AccountAction => ({
+    ...issueAccountAction(user, {
+      id: 'action-1',
+      purpose: 'RESET_PASSWORD',
+      tokenHash: otpHash(),
+      emailNormalized: user.emailNormalized,
+      now,
+    }),
+    ...overrides,
+  });
   const message = { subject: 'Rendered subject', text: 'Rendered message' };
   const messages = {
     build: vi
@@ -85,19 +114,24 @@ function fixture(overrides: Partial<User> = {}) {
     hit: vi.fn<LoginAttemptLimiter['hit']>().mockResolvedValue(0),
     clear: vi.fn<LoginAttemptLimiter['clear']>().mockResolvedValue(undefined),
   } satisfies LoginAttemptLimiter;
+  let nextId = 0;
   const service = new AccountActionsService(
     users,
     passwords,
-    actions,
+    { transaction: transaction as never },
     { resetOtpSecret },
     messages,
     attempts,
+    { next: () => `id-${++nextId}` },
+    { now: () => now },
   );
   return {
     user,
     users,
     passwords,
-    actions,
+    store,
+    transaction,
+    issued,
     messages,
     message,
     attempts,
@@ -107,12 +141,14 @@ function fixture(overrides: Partial<User> = {}) {
 
 describe('AccountActionsService', () => {
   it('queues the rendered OTP message with an account-bound keyed hash and a 15-minute lifetime', async () => {
-    const { actions, users, messages, message, service } = fixture();
+    const { store, transaction, users, messages, message, service, user } =
+      fixture();
     await expect(
       service.requestPasswordReset(' USER@EXAMPLE.COM '),
     ).resolves.toBeUndefined();
     expect(users.findByEmail).toHaveBeenCalledWith('user@example.com');
-    const input = actions.queue.mock.calls[0][0];
+    expect(transaction.mock.calls[0][0]).toEqual({ userId: user.id });
+    const [action, mails] = store.create.mock.calls[0];
     const sentOtp = messages.build.mock.calls[0][0].token;
     // 31^8 codes: too many to guess, even with a new code every minute.
     expect(sentOtp).toMatch(/^[2-9A-HJKMNP-Z]{8}$/);
@@ -122,26 +158,70 @@ describe('AccountActionsService', () => {
       token: sentOtp,
       expiresInMinutes: 15,
     });
-    expect(input.mail).toBe(message);
-    expect(input.tokenHash).toBe(
-      createHmac('sha256', resetOtpSecret)
+    expect(action).toEqual({
+      id: 'id-1',
+      user,
+      purpose: 'RESET_PASSWORD',
+      tokenHash: createHmac('sha256', resetOtpSecret)
         .update(
           JSON.stringify([
             'marketplace:password-reset:otp:v1',
-            input.id,
+            'id-1',
             'user@example.com',
             sentOtp,
           ]),
         )
         .digest('hex'),
-    );
-    expect(input.tokenHash).not.toBe(
+      emailNormalized: 'user@example.com',
+      authVersion: 3,
+      attempts: 0,
+      createdAt: now,
+      expiresAt: minutes(15),
+      consumedAt: null,
+    });
+    expect(action.tokenHash).not.toBe(
       createHash('sha256').update(sentOtp).digest('hex'),
     );
-    expect(input).not.toHaveProperty('token');
-    expect(input).not.toHaveProperty('otp');
-    expect(input.authVersion).toBe(3);
-    expect(input.expiresAt.getTime() - input.now.getTime()).toBe(15 * 60_000);
+    expect(mails).toEqual([
+      {
+        id: 'id-2',
+        to: 'user@example.com',
+        ...message,
+        expiresAt: minutes(15),
+      },
+    ]);
+  });
+
+  it('retires the previous code before saving the new one', async () => {
+    const { service, store } = fixture();
+    await service.requestPasswordReset('user@example.com');
+    expect(store.retire).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      'RESET_PASSWORD',
+      now,
+    );
+    expect(store.retire.mock.invocationCallOrder[0]).toBeLessThan(
+      store.create.mock.invocationCallOrder[0],
+    );
+  });
+
+  it('keeps the current code while the last one is under a minute old', async () => {
+    const { service, store, issued } = fixture();
+    store.findLatest.mockResolvedValue(
+      issued({ createdAt: new Date(now.getTime() - 59_999) }),
+    );
+    await service.requestPasswordReset('user@example.com');
+    expect(store.findLatest).toHaveBeenCalledWith('user-1', 'RESET_PASSWORD');
+    expect(store.retire).not.toHaveBeenCalled();
+    expect(store.create).not.toHaveBeenCalled();
+  });
+
+  it('issues nothing when the account changed after it was read', async () => {
+    const { service, store, users, user } = fixture();
+    users.findById.mockResolvedValue({ ...user, authVersion: 4 });
+    await service.requestPasswordReset('user@example.com');
+    expect(store.retire).not.toHaveBeenCalled();
+    expect(store.create).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -149,7 +229,7 @@ describe('AccountActionsService', () => {
     { name: 'locked', user: { status: 'LOCKED' as const } },
     { name: 'deleted', user: { deletedAt: new Date() } },
   ])('returns the same empty result for a $name account', async ({ user }) => {
-    const { service, users, actions } = fixture(user ?? {});
+    const { service, users, transaction } = fixture(user ?? {});
     if (user === null) users.findByEmail.mockResolvedValue(null);
     await expect(
       service.requestPasswordReset('user@example.com'),
@@ -157,40 +237,108 @@ describe('AccountActionsService', () => {
     await expect(
       service.requestVerification('user@example.com'),
     ).resolves.toBeUndefined();
-    expect(actions.queue).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('does not issue another verification token for a verified email', async () => {
-    const { service, actions } = fixture({ emailVerifiedAt: new Date() });
+    const { service, transaction } = fixture({ emailVerifiedAt: new Date() });
     await service.requestVerification('user@example.com');
-    expect(actions.queue).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('gives verification links a 24-hour lifetime', async () => {
-    const { service, actions } = fixture();
+    const { service, store } = fixture();
     await service.requestVerification('user@example.com');
-    const input = actions.queue.mock.calls[0][0];
-    expect(input.purpose).toBe('VERIFY_EMAIL');
-    expect(input.expiresAt.getTime() - input.now.getTime()).toBe(
-      24 * 60 * 60_000,
-    );
+    expect(store.create.mock.calls[0][0]).toMatchObject({
+      purpose: 'VERIFY_EMAIL',
+      expiresAt: minutes(24 * 60),
+    });
   });
 
   it.each(['', 'short', 'a'.repeat(44), '<'.repeat(43), ' '.repeat(43)])(
     'rejects malformed tokens before touching storage',
     async (invalid) => {
-      const { service, actions } = fixture();
+      const { service, transaction } = fixture();
       await expect(service.verifyEmail(invalid)).rejects.toBeInstanceOf(
         InvalidAccountActionError,
       );
       await expect(service.confirmEmailChange(invalid)).rejects.toBeInstanceOf(
         InvalidAccountActionError,
       );
-      expect(actions.isValid).not.toHaveBeenCalled();
-      expect(actions.verifyEmail).not.toHaveBeenCalled();
-      expect(actions.changeEmail).not.toHaveBeenCalled();
+      expect(transaction).not.toHaveBeenCalled();
     },
   );
+
+  it('verifies the email with a link and keeps sessions alive', async () => {
+    const { service, store, transaction, issued, user } = fixture();
+    const action = issued({ purpose: 'VERIFY_EMAIL', tokenHash: linkHash });
+    store.findByTokenHash.mockResolvedValue(action);
+    await service.verifyEmail(linkToken);
+    expect(transaction.mock.calls[0][0]).toEqual({ tokenHash: linkHash });
+    expect(store.findByTokenHash).toHaveBeenCalledWith(linkHash);
+    expect(store.consume).toHaveBeenCalledExactlyOnceWith('action-1', now);
+    expect(store.save).toHaveBeenCalledExactlyOnceWith(
+      { ...user, emailVerifiedAt: now, updatedAt: now },
+      3,
+    );
+    expect(store.revokeCredentials).not.toHaveBeenCalled();
+  });
+
+  it('moves the account to the confirmed email and revokes its credentials', async () => {
+    const { service, store, issued, user } = fixture();
+    store.findByTokenHash.mockResolvedValue(
+      issued({
+        purpose: 'CHANGE_EMAIL',
+        tokenHash: linkHash,
+        emailNormalized: 'new@example.com',
+      }),
+    );
+    await service.confirmEmailChange(linkToken);
+    expect(store.consume).toHaveBeenCalledExactlyOnceWith('action-1', now);
+    expect(store.save).toHaveBeenCalledExactlyOnceWith(
+      {
+        ...user,
+        emailNormalized: 'new@example.com',
+        emailVerifiedAt: now,
+        authVersion: 4,
+        updatedAt: now,
+      },
+      3,
+    );
+    expect(store.revokeCredentials).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      now,
+    );
+  });
+
+  it('refuses to confirm an email that was taken after the request', async () => {
+    const { service, store, issued } = fixture();
+    store.findByTokenHash.mockResolvedValue(
+      issued({ purpose: 'CHANGE_EMAIL', emailNormalized: 'new@example.com' }),
+    );
+    store.isEmailTaken.mockResolvedValue(true);
+    await expect(service.confirmEmailChange(linkToken)).rejects.toBeInstanceOf(
+      EmailAlreadyExistsError,
+    );
+    expect(store.isEmailTaken).toHaveBeenCalledWith('new@example.com');
+    expect(store.save).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['unknown', null],
+    ['issued for something else', { purpose: 'RESET_PASSWORD' as const }],
+    ['used', { purpose: 'VERIFY_EMAIL' as const, consumedAt: now }],
+    ['expired', { purpose: 'VERIFY_EMAIL' as const, expiresAt: now }],
+    ['older than the credentials', { purpose: 'VERIFY_EMAIL' as const, authVersion: 2 }],
+  ])('changes nothing for a link that is %s', async (_name, overrides) => {
+    const { service, store, issued } = fixture();
+    store.findByTokenHash.mockResolvedValue(overrides && issued(overrides));
+    await expect(service.verifyEmail(linkToken)).rejects.toBeInstanceOf(
+      InvalidAccountActionError,
+    );
+    expect(store.consume).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
+  });
 
   it.each([
     '',
@@ -205,173 +353,193 @@ describe('AccountActionsService', () => {
   ])(
     'rejects malformed OTP %j without claiming an attempt',
     async (invalid) => {
-      const { service, actions, passwords } = fixture();
+      const { service, transaction, passwords } = fixture();
       await expect(
         service.resetPassword('user@example.com', invalid, 'new-password'),
       ).rejects.toBeInstanceOf(InvalidAccountActionError);
-      expect(actions.claimPasswordResetAttempt).not.toHaveBeenCalled();
+      expect(transaction).not.toHaveBeenCalled();
       expect(passwords.hash).not.toHaveBeenCalled();
     },
   );
 
   it('does not spend an OTP attempt on an invalid new password', async () => {
-    const { service, actions } = fixture();
+    const { service, transaction } = fixture();
     await expect(
       service.resetPassword('user@example.com', otp, 'short'),
     ).rejects.toBeInstanceOf(InvalidAccountPasswordError);
-    expect(actions.claimPasswordResetAttempt).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('does not spend an OTP attempt on a password that is easy to guess', async () => {
-    const { service, actions } = fixture();
+    const { service, transaction } = fixture();
     await expect(
       service.resetPassword('user@example.com', otp, 'Password123'),
     ).rejects.toBeInstanceOf(GuessablePasswordError);
-    expect(actions.claimPasswordResetAttempt).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('rejects a non-string password from a non-HTTP caller before claiming an attempt', async () => {
-    const { service, actions } = fixture();
+    const { service, transaction } = fixture();
     await expect(
       service.resetPassword('user@example.com', otp, null as unknown as string),
     ).rejects.toBeInstanceOf(InvalidAccountPasswordError);
-    expect(actions.claimPasswordResetAttempt).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
   });
 
-  it('avoids password hashing when no eligible attempt remains', async () => {
-    const { service, actions, passwords } = fixture();
-    actions.claimPasswordResetAttempt.mockResolvedValue(null);
+  it.each([
+    ['no code was issued', null],
+    ['the attempts are used up', { attempts: 5 }],
+    ['the code was used', { consumedAt: now }],
+    ['the code expired', { expiresAt: now }],
+    ['the credentials changed since', { authVersion: 2 }],
+  ])('spends no attempt and hashes nothing when %s', async (_name, overrides) => {
+    const { service, store, passwords, issued } = fixture();
+    store.findLatest.mockResolvedValue(overrides && issued(overrides));
     await expect(
       service.resetPassword('user@example.com', otp, 'new-password'),
     ).rejects.toBeInstanceOf(InvalidAccountActionError);
+    expect(store.recordAttempt).not.toHaveBeenCalled();
     expect(passwords.hash).not.toHaveBeenCalled();
-    expect(actions.resetPassword).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
   });
 
-  it('accepts a code typed in lower case, normalizes its email and sends only hashes to reset', async () => {
-    const { service, actions, passwords } = fixture();
+  it('accepts a code typed in lower case, normalizes its email and saves only the password hash', async () => {
+    const { service, store, transaction, passwords, issued, user } = fixture();
+    const action = issued({ attempts: 4 });
+    store.findLatest.mockResolvedValue(action);
+    store.findByTokenHash.mockResolvedValue(action);
     await service.resetPassword(
       ' USER@EXAMPLE.COM ',
       otp.toLowerCase(),
       'new-password',
     );
-    expect(actions.claimPasswordResetAttempt).toHaveBeenCalledWith(
-      'user@example.com',
-      expect.any(Date),
-    );
+    expect(transaction.mock.calls.map(([lock]) => lock)).toEqual([
+      { emailNormalized: 'user@example.com' },
+      { tokenHash: action.tokenHash },
+    ]);
+    expect(store.recordAttempt).toHaveBeenCalledExactlyOnceWith(action);
     expect(passwords.hash).toHaveBeenCalledWith('new-password');
-    expect(actions.resetPassword).toHaveBeenCalledWith(
-      challenge().tokenHash,
-      'new-hash',
-      expect.any(Date),
+    expect(store.consume).toHaveBeenCalledExactlyOnceWith('action-1', now);
+    expect(store.save).toHaveBeenCalledExactlyOnceWith(
+      { ...user, passwordHash: 'new-hash', authVersion: 4, updatedAt: now },
+      3,
+    );
+    expect(store.revokeCredentials).toHaveBeenCalledExactlyOnceWith(
+      'user-1',
+      now,
     );
   });
 
   it('spends an attempt but does not hash the password for an incorrect code', async () => {
-    const { service, actions, passwords } = fixture();
+    const { service, store, passwords, issued } = fixture();
+    store.findLatest.mockResolvedValue(issued());
     await expect(
       service.resetPassword('user@example.com', 'ZZZZZZZZ', 'new-password'),
     ).rejects.toBeInstanceOf(InvalidAccountActionError);
-    expect(actions.claimPasswordResetAttempt).toHaveBeenCalledTimes(1);
+    expect(store.recordAttempt).toHaveBeenCalledOnce();
     expect(passwords.hash).not.toHaveBeenCalled();
-    expect(actions.resetPassword).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
   });
 
   it.each([
-    { id: 'action-1', email: 'other@example.com' },
-    { id: 'other-action', email: 'user@example.com' },
-  ])(
-    'rejects a hash from a different account or issuance',
-    async ({ id, email }) => {
-      const { service, actions, passwords } = fixture();
-      actions.claimPasswordResetAttempt.mockResolvedValue({
-        id,
-        tokenHash: challenge().tokenHash,
-      });
-      await expect(
-        service.resetPassword(email, otp, 'new-password'),
-      ).rejects.toBeInstanceOf(InvalidAccountActionError);
-      expect(passwords.hash).not.toHaveBeenCalled();
-    },
-  );
+    { name: 'account', tokenHash: otpHash('other@example.com') },
+    { name: 'issuance', tokenHash: otpHash('user@example.com', 'action-2') },
+  ])('rejects a hash from a different $name', async ({ tokenHash }) => {
+    const { service, store, passwords, issued } = fixture();
+    store.findLatest.mockResolvedValue(issued({ tokenHash }));
+    await expect(
+      service.resetPassword('user@example.com', otp, 'new-password'),
+    ).rejects.toBeInstanceOf(InvalidAccountActionError);
+    expect(passwords.hash).not.toHaveBeenCalled();
+  });
 
-  it('propagates invalidation during password hashing without retrying a new challenge', async () => {
-    const { service, actions, passwords } = fixture();
-    actions.resetPassword.mockRejectedValue(new InvalidAccountActionError());
+  it('stops when the code is used up during password hashing without retrying a new challenge', async () => {
+    const { service, store, passwords, issued } = fixture();
+    store.findLatest.mockResolvedValue(issued());
+    store.findByTokenHash.mockResolvedValue(issued({ consumedAt: now }));
     await expect(
       service.resetPassword('user@example.com', otp, 'new-password'),
     ).rejects.toBeInstanceOf(InvalidAccountActionError);
     expect(passwords.hash).toHaveBeenCalledOnce();
-    expect(actions.claimPasswordResetAttempt).toHaveBeenCalledOnce();
+    expect(store.recordAttempt).toHaveBeenCalledOnce();
+    expect(store.save).not.toHaveBeenCalled();
   });
 
   it('requires the current password before disclosing whether a new email exists', async () => {
-    const { service, users, passwords, actions } = fixture();
+    const { service, store, passwords, transaction } = fixture();
     passwords.verify.mockResolvedValue(false);
     await expect(
       service.requestEmailChange('user-1', 'next@example.com', 'wrong'),
     ).rejects.toBeInstanceOf(IncorrectAccountPasswordError);
-    expect(users.findByEmail).not.toHaveBeenCalled();
-    expect(actions.queue).not.toHaveBeenCalled();
+    expect(store.isEmailTaken).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('stops checking the current password after too many wrong guesses', async () => {
-    const { service, attempts, passwords, actions } = fixture();
+    const { service, attempts, passwords, transaction } = fixture();
     attempts.hit.mockResolvedValue(300);
     await expect(
       service.requestEmailChange('user-1', 'next@example.com', 'password'),
     ).rejects.toEqual(new TooManyPasswordAttemptsError(300));
     expect(attempts.hit).toHaveBeenCalledWith('user-1', 10, 900_000);
     expect(passwords.verify).not.toHaveBeenCalled();
-    expect(actions.queue).not.toHaveBeenCalled();
+    expect(transaction).not.toHaveBeenCalled();
   });
 
   it('rejects the current email and an email already in use', async () => {
-    const { service } = fixture();
+    const { service, store } = fixture();
     await expect(
       service.requestEmailChange('user-1', 'USER@example.com', 'password'),
     ).rejects.toBeInstanceOf(InvalidEmailChangeError);
+    store.isEmailTaken.mockResolvedValue(true);
     await expect(
       service.requestEmailChange('user-1', 'next@example.com', 'password'),
     ).rejects.toBeInstanceOf(EmailAlreadyExistsError);
+    expect(store.isEmailTaken).toHaveBeenCalledWith('next@example.com');
+    expect(store.create).not.toHaveBeenCalled();
   });
 
   it.each(['invalid', 'invalid@example', 'a'.repeat(250) + '@example.com'])(
     'rejects invalid email %j from a non-HTTP caller after checking password proof',
     async (newEmail) => {
-      const { service, users, passwords, actions } = fixture();
+      const { service, passwords, transaction } = fixture();
       await expect(
         service.requestEmailChange('user-1', newEmail, 'password'),
       ).rejects.toBeInstanceOf(InvalidEmailChangeError);
       expect(passwords.verify).toHaveBeenCalledOnce();
-      expect(users.findByEmail).not.toHaveBeenCalled();
-      expect(actions.queue).not.toHaveBeenCalled();
+      expect(transaction).not.toHaveBeenCalled();
     },
   );
 
-  it('sends the email-change link to the new email with the existing credential snapshot', async () => {
-    const { service, users, actions } = fixture();
-    users.findByEmail.mockResolvedValue(null);
+  it('sends the email-change link to the new email and a warning to the current one', async () => {
+    const { service, store, message } = fixture();
     await service.requestEmailChange('user-1', ' NEW@EXAMPLE.COM ', 'password');
-    expect(actions.queue).toHaveBeenCalledWith(
-      expect.objectContaining({
-        purpose: 'CHANGE_EMAIL',
-        emailNormalized: 'new@example.com',
-        expectedEmailNormalized: 'user@example.com',
-        authVersion: 3,
-        notice: {
-          subject: 'Notice subject',
-          text: 'Notice',
-          expiresAt: expect.any(Date),
-        },
-      }),
-    );
+    const [action, mails] = store.create.mock.calls[0];
+    expect(action).toMatchObject({
+      purpose: 'CHANGE_EMAIL',
+      emailNormalized: 'new@example.com',
+      authVersion: 3,
+    });
+    expect(mails).toEqual([
+      {
+        id: 'id-2',
+        to: 'new@example.com',
+        ...message,
+        expiresAt: minutes(15),
+      },
+      {
+        id: 'id-3',
+        to: 'user@example.com',
+        subject: 'Notice subject',
+        text: 'Notice',
+        expiresAt: minutes(24 * 60),
+      },
+    ]);
   });
 
   it('does not pretend an email change was sent when it was held back', async () => {
-    const { service, users, actions } = fixture();
-    users.findByEmail.mockResolvedValue(null);
-    actions.queue.mockResolvedValue(false);
+    const { service, store, issued } = fixture();
+    store.findLatest.mockResolvedValue(issued({ purpose: 'CHANGE_EMAIL' }));
     await expect(
       service.requestEmailChange('user-1', 'new@example.com', 'password'),
     ).rejects.toBeInstanceOf(EmailChangeTooSoonError);

@@ -29,7 +29,8 @@ identity/
 ├── contracts/identity.roles.ts       # USER_ROLES, UserRole, isUserRole
 ├── contracts/identity.persistence.ts # findActiveAccount, lockAccount... cho adapter module khác
 ├── domain/
-│   ├── entities/user.ts              # Interface User + isUserActive/isUserDeleted
+│   ├── entities/user.ts              # Interface User + các hàm đổi tài khoản (mật khẩu, email, vai trò...)
+│   ├── entities/account-action.ts    # Interface AccountAction (mã OTP, link) + issueAccountAction
 │   ├── errors/                       # auth, users, account-actions
 │   ├── policies/                     # user-input, profile-input, password-strength (mật khẩu dễ đoán), user-security (admin cuối),
 │   │                                 # account-action, totp (mã trong app), two-factor (khi nào bắt buộc)

@@ -17,6 +17,7 @@ import {
   deleteUser,
   promoteToFirstAdministrator,
   updateUserProfile,
+  verifyUserEmail,
   type User,
 } from './user.js';
 
@@ -114,11 +115,13 @@ describe('changeUserPassword', () => {
 });
 
 describe('changeUserEmail', () => {
-  it('resets verification and bumps authVersion', () => {
-    expect(changeUserEmail(user, 'new@x.vn', later)).toMatchObject({
+  it('marks the confirmed address verified and bumps authVersion', () => {
+    expect(changeUserEmail(user, 'new@x.vn', later)).toEqual({
+      ...user,
       emailNormalized: 'new@x.vn',
-      emailVerifiedAt: null,
+      emailVerifiedAt: later,
       authVersion: user.authVersion + 1,
+      updatedAt: later,
     });
   });
 
@@ -126,6 +129,17 @@ describe('changeUserEmail', () => {
     expect(() => changeUserEmail(user, user.emailNormalized, later)).toThrow(
       'Email mới phải khác email hiện tại',
     );
+  });
+});
+
+describe('verifyUserEmail', () => {
+  it('marks the address verified and keeps sessions alive', () => {
+    const unverified = make({ emailVerifiedAt: null });
+    expect(verifyUserEmail(unverified, later)).toEqual({
+      ...unverified,
+      emailVerifiedAt: later,
+      updatedAt: later,
+    });
   });
 });
 

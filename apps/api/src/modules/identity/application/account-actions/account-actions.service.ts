@@ -2,14 +2,26 @@ import {
   createHash,
   createHmac,
   randomBytes,
-  randomUUID,
   timingSafeEqual,
 } from 'node:crypto';
-import type { User } from '../../domain/entities/user.js';
-import { isUserActive } from '../../domain/entities/user.js';
+import {
+  issueAccountAction,
+  type AccountAction,
+} from '../../domain/entities/account-action.js';
+import {
+  changeUserEmail,
+  changeUserPassword,
+  isUserActive,
+  verifyUserEmail,
+  type User,
+} from '../../domain/entities/user.js';
 import {
   accountActionLifetimeMinutes,
+  canQueueAccountAction,
   EMAIL_CHANGE_NOTICE_LIFETIME_MS,
+  hasPasswordResetAttempts,
+  isAccountActionAvailable,
+  isAccountActionCoolingDown,
   PASSWORD_RESET_CODE_LENGTH,
   PASSWORD_RESET_CODE_PATTERN,
 } from '../../domain/policies/account-action.policy.js';
@@ -23,9 +35,11 @@ import {
   GuessablePasswordError,
 } from '../../domain/errors/auth.errors.js';
 import { UserUnavailableError } from '../../domain/errors/users.errors.js';
+import type { AccountActionPurpose } from '../../domain/types/account-action-purpose.type.js';
 import type {
-  AccountActionPurpose,
+  AccountActionMail,
   AccountActionRepository,
+  AccountActionStore,
 } from '../ports/account-action.repository.js';
 import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
@@ -53,6 +67,8 @@ export class AccountActionsService {
     private readonly options: AccountActionsOptions,
     private readonly messages: AccountActionMessageBuilder,
     private readonly passwordAttempts: LoginAttemptLimiter,
+    private readonly ids: { next(): string },
+    private readonly clock: { now(): Date },
   ) {
     if (Buffer.byteLength(options.resetOtpSecret.trim(), 'utf8') < 32) {
       throw new Error(
@@ -74,7 +90,9 @@ export class AccountActionsService {
   }
 
   async verifyEmail(token: string): Promise<void> {
-    await this.actions.verifyEmail(this.hashToken(token), new Date());
+    await this.consume(this.hashToken(token), 'VERIFY_EMAIL', ({ user }, store, now) =>
+      store.save(verifyUserEmail(user, now), user.authVersion),
+    );
   }
 
   async resetPassword(email: string, otp: string, newPassword: string): Promise<void> {
@@ -88,7 +106,7 @@ export class AccountActionsService {
     if (isGuessablePassword(newPassword, emailNormalized)) {
       throw new GuessablePasswordError();
     }
-    const challenge = await this.actions.claimPasswordResetAttempt(emailNormalized, new Date());
+    const challenge = await this.claimPasswordResetAttempt(emailNormalized);
     if (!challenge) throw new InvalidAccountActionError();
     const expectedHash = Buffer.from(challenge.tokenHash, 'hex');
     const suppliedHash = Buffer.from(this.hashResetOtp(challenge.id, emailNormalized, otp.toUpperCase()), 'hex');
@@ -99,7 +117,10 @@ export class AccountActionsService {
       throw new InvalidAccountActionError();
     }
     const passwordHash = await this.passwords.hash(newPassword);
-    await this.actions.resetPassword(challenge.tokenHash, passwordHash, new Date());
+    await this.consume(challenge.tokenHash, 'RESET_PASSWORD', async ({ user }, store, now) => {
+      await store.save(changeUserPassword(user, passwordHash, now), user.authVersion);
+      await store.revokeCredentials(user.id, now);
+    });
   }
 
   async requestEmailChange(userId: string, newEmail: string, currentPassword: string): Promise<void> {
@@ -123,51 +144,109 @@ export class AccountActionsService {
     ) {
       throw new InvalidEmailChangeError();
     }
-    if (await this.users.findByEmail(emailNormalized)) {
-      throw new EmailAlreadyExistsError();
-    }
     if (!(await this.queue(user, 'CHANGE_EMAIL', emailNormalized))) {
       throw new EmailChangeTooSoonError();
     }
   }
 
   async confirmEmailChange(token: string): Promise<void> {
-    await this.actions.changeEmail(this.hashToken(token), new Date());
+    await this.consume(
+      this.hashToken(token),
+      'CHANGE_EMAIL',
+      async ({ user, emailNormalized }, store, now) => {
+        if (await store.isEmailTaken(emailNormalized)) {
+          throw new EmailAlreadyExistsError();
+        }
+        await store.save(changeUserEmail(user, emailNormalized, now), user.authVersion);
+        await store.revokeCredentials(user.id, now);
+      },
+    );
   }
 
   private async queue(user: User, purpose: AccountActionPurpose, emailNormalized: string): Promise<boolean> {
-    const id = randomUUID();
+    const id = this.ids.next();
     const token =
       purpose === 'RESET_PASSWORD'
         ? randomReadableCode(PASSWORD_RESET_CODE_LENGTH)
         : randomBytes(32).toString('base64url');
-    const now = new Date();
-    const expiryMinutes = accountActionLifetimeMinutes(purpose);
-
-    return this.actions.queue({
+    const now = this.clock.now();
+    const action = issueAccountAction(user, {
       id,
-      userId: user.id,
       purpose,
       tokenHash:
         purpose === 'RESET_PASSWORD'
           ? this.hashResetOtp(id, emailNormalized, token)
           : this.hashToken(token),
       emailNormalized,
-      expectedEmailNormalized: user.emailNormalized,
-      authVersion: user.authVersion,
       now,
-      expiresAt: new Date(now.getTime() + expiryMinutes * 60_000),
-      mail: this.messages.build({
-        purpose,
-        token,
-        expiresInMinutes: expiryMinutes,
-      }),
-      ...(purpose === 'CHANGE_EMAIL' && {
-        notice: {
-          ...this.messages.emailChangeNotice(),
-          expiresAt: new Date(now.getTime() + EMAIL_CHANGE_NOTICE_LIFETIME_MS),
-        },
-      }),
+    });
+    const mails: AccountActionMail[] = [
+      {
+        id: this.ids.next(),
+        to: emailNormalized,
+        ...this.messages.build({
+          purpose,
+          token,
+          expiresInMinutes: accountActionLifetimeMinutes(purpose),
+        }),
+        expiresAt: action.expiresAt,
+      },
+    ];
+    if (purpose === 'CHANGE_EMAIL') {
+      mails.push({
+        id: this.ids.next(),
+        to: user.emailNormalized,
+        ...this.messages.emailChangeNotice(),
+        expiresAt: new Date(now.getTime() + EMAIL_CHANGE_NOTICE_LIFETIME_MS),
+      });
+    }
+
+    return this.actions.transaction({ userId: user.id }, async (store) => {
+      if (!canQueueAccountAction(await store.findById(user.id), purpose, user)) {
+        return false;
+      }
+      if (purpose === 'CHANGE_EMAIL' && (await store.isEmailTaken(emailNormalized))) {
+        throw new EmailAlreadyExistsError();
+      }
+      if (isAccountActionCoolingDown(await store.findLatest(user.id, purpose), now)) {
+        return false;
+      }
+      await store.retire(user.id, purpose, now);
+      await store.create(action, mails);
+      return true;
+    });
+  }
+
+  /** Commits the attempt before the code is compared, so a wrong guess stays counted. */
+  private async claimPasswordResetAttempt(emailNormalized: string): Promise<AccountAction | null> {
+    const now = this.clock.now();
+    return this.actions.transaction({ emailNormalized }, async (store) => {
+      const user = await store.findByEmail(emailNormalized);
+      const action = user && (await store.findLatest(user.id, 'RESET_PASSWORD'));
+      if (
+        !isAccountActionAvailable(action, 'RESET_PASSWORD', now) ||
+        !hasPasswordResetAttempts(action.attempts)
+      ) {
+        return null;
+      }
+      await store.recordAttempt(action);
+      return action;
+    });
+  }
+
+  private async consume(
+    tokenHash: string,
+    purpose: AccountActionPurpose,
+    apply: (action: AccountAction, store: AccountActionStore, now: Date) => Promise<void>,
+  ): Promise<void> {
+    const now = this.clock.now();
+    await this.actions.transaction({ tokenHash }, async (store) => {
+      const action = await store.findByTokenHash(tokenHash);
+      if (!isAccountActionAvailable(action, purpose, now)) {
+        throw new InvalidAccountActionError();
+      }
+      await store.consume(action.id, now);
+      await apply(action, store, now);
     });
   }
 

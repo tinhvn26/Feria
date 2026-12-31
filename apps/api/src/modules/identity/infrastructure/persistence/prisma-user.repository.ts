@@ -20,8 +20,8 @@ import type {
 } from '../../application/users/user-profile.record.js';
 import { revokeUserCredentials } from './user-credentials.js';
 
-class PrismaUserStore implements UserStore {
-  constructor(private readonly db: Prisma.TransactionClient) {}
+export class PrismaUserStore implements UserStore {
+  constructor(protected readonly db: Prisma.TransactionClient) {}
 
   async findById(id: string): Promise<User | null> {
     const user = await this.db.user.findFirst({ where: { id, deletedAt: null } });
@@ -119,13 +119,7 @@ export class PrismaUserRepository implements UserRepository {
 
   async transaction<T>(lock: UserLock, work: (store: UserStore) => Promise<T>): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
-      if ('userId' in lock) await this.lockUser(tx, lock.userId);
-      else
-        await tx.$executeRaw`
-          UPDATE "User" SET "authVersion" = "authVersion"
-          WHERE "emailNormalized" = ${lock.emailNormalized}
-            AND "status" = 'ACTIVE' AND "deletedAt" IS NULL
-        `;
+      await lockUser(tx, lock);
       return work(new PrismaUserStore(tx));
     });
   }
@@ -207,10 +201,17 @@ export class PrismaUserRepository implements UserRepository {
     ]);
     return { users: users.map((user) => toProfileRecord(user)), total };
   }
+}
 
-  private async lockUser(tx: Prisma.TransactionClient, id: string): Promise<void> {
-    await tx.$executeRaw`UPDATE "User" SET "authVersion" = "authVersion" WHERE "id" = ${id}`;
-  }
+export async function lockUser(tx: Prisma.TransactionClient, lock: UserLock): Promise<void> {
+  if ('userId' in lock)
+    await tx.$executeRaw`UPDATE "User" SET "authVersion" = "authVersion" WHERE "id" = ${lock.userId}`;
+  else
+    await tx.$executeRaw`
+      UPDATE "User" SET "authVersion" = "authVersion"
+      WHERE "emailNormalized" = ${lock.emailNormalized}
+        AND "status" = 'ACTIVE' AND "deletedAt" IS NULL
+    `;
 }
 
 function toProfileRecord(user: UserWithProfile): UserProfileRecord {
@@ -221,7 +222,7 @@ function toProfileRecord(user: UserWithProfile): UserProfileRecord {
   };
 }
 
-function toDomainUser(user: PrismaUser): User {
+export function toDomainUser(user: PrismaUser): User {
   if (user.status !== 'ACTIVE' && user.status !== 'LOCKED') {
     throw new Error(`Unsupported persisted user status: ${user.status}`);
   }

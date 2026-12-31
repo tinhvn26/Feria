@@ -15,8 +15,9 @@ import { SmtpIdentityMailer } from '../src/modules/identity/infrastructure/mail/
 import {
   ACCOUNT_ACTION_REPOSITORY,
   type AccountActionRepository,
-  type AccountActionPurpose,
 } from '../src/modules/identity/application/ports/account-action.repository.js';
+import { AccountActionsService } from '../src/modules/identity/application/account-actions/account-actions.service.js';
+import type { AccountActionPurpose } from '../src/modules/identity/domain/types/account-action-purpose.type.js';
 import {
   createIdentityTestApp,
   type IdentityTestApp,
@@ -279,14 +280,9 @@ describe('Identity mail outbox delivery', () => {
       const action = await context.prisma.accountAction.findUniqueOrThrow({
         where: { id: message.actionId! },
       });
-      if (purpose === 'VERIFY_EMAIL')
-        await actions.verifyEmail(action.tokenHash, new Date());
-      else
-        await actions.resetPassword(
-          action.tokenHash,
-          'replacement-password-hash',
-          new Date(),
-        );
+      await actions.transaction({ tokenHash: action.tokenHash }, (store) =>
+        store.consume(action.id, new Date()),
+      );
       const send = vi.spyOn(mailer, 'send').mockResolvedValue();
       await worker.flush();
       expect(send).not.toHaveBeenCalled();
@@ -402,25 +398,13 @@ describe('Identity mail outbox delivery', () => {
     const flush = worker.flush();
     try {
       await sending;
-      const action = await context.prisma.accountAction.update({
+      await context.prisma.accountAction.update({
         where: { id: obsolete.actionId! },
         data: { createdAt: new Date(Date.now() - 61_000) },
       });
-      await actions.queue({
-        id: randomUUID(),
-        userId: action.userId,
-        purpose: 'VERIFY_EMAIL',
-        tokenHash: randomUUID(),
-        emailNormalized: action.emailNormalized,
-        expectedEmailNormalized: action.emailNormalized,
-        authVersion: action.authVersion,
-        now: new Date(),
-        expiresAt: new Date(Date.now() + 900000),
-        mail: {
-          subject: 'Replacement verification',
-          text: 'Current verification message',
-        },
-      });
+      await context.app
+        .get(AccountActionsService)
+        .requestVerification('recipient@example.invalid');
     } finally {
       release();
       await flush;
@@ -433,10 +417,13 @@ describe('Identity mail outbox delivery', () => {
         where: { id: obsolete.id },
       }),
     ).toMatchObject({ text: '', sentAt: null, attempts: 0 });
+    const current = await context.prisma.identityMail.findFirstOrThrow({
+      where: { text: { not: '' }, sentAt: null },
+    });
     await worker.flush();
     expect(send.mock.calls.map(([message]) => message.text)).toEqual([
       'First valid message',
-      'Current verification message',
+      current.text,
     ]);
   });
 

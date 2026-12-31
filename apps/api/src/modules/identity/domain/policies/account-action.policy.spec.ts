@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  accountActionCooldownStart,
   accountActionLifetimeMinutes,
   canQueueAccountAction,
   hasPasswordResetAttempts,
   isAccountActionAvailable,
+  isAccountActionCoolingDown,
   type AccountActionState,
   type AccountActionUserState,
 } from './account-action.policy.js';
@@ -43,10 +43,17 @@ describe('account action policy', () => {
     expect(accountActionLifetimeMinutes('CHANGE_EMAIL')).toBe(15);
   });
 
-  it('uses a sixty-second resend window and permits reservation of the fifth attempt only', () => {
-    expect(accountActionCooldownStart(now)).toEqual(
-      new Date('2026-10-08T09:59:00.000Z'),
-    );
+  it('uses a sixty-second resend window', () => {
+    const issuedAgo = (milliseconds: number) => ({
+      createdAt: new Date(now.getTime() - milliseconds),
+    });
+    expect(isAccountActionCoolingDown(null, now)).toBe(false);
+    expect(isAccountActionCoolingDown(issuedAgo(0), now)).toBe(true);
+    expect(isAccountActionCoolingDown(issuedAgo(59_999), now)).toBe(true);
+    expect(isAccountActionCoolingDown(issuedAgo(60_000), now)).toBe(false);
+  });
+
+  it('permits the fifth attempt and no more', () => {
     expect(hasPasswordResetAttempts(0)).toBe(true);
     expect(hasPasswordResetAttempts(4)).toBe(true);
     expect(hasPasswordResetAttempts(5)).toBe(false);

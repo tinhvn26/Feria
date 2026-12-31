@@ -100,10 +100,12 @@ Chỉ dành cho admin, theo chuẩn TOTP (RFC 6238): app như Google Authenticat
 
 ## Khôi phục mật khẩu và xác minh email
 
+Luật nằm ở `AccountActionsService`, `account-action.policy.ts` và entity `User`, `AccountAction`. `PrismaAccountActionRepository` chỉ khoá dòng, đọc và lưu.
+
 - **OTP reset mật khẩu:**
   - Gồm 8 ký tự chữ và số, không có 0, O, 1, I, L vì dễ nhìn nhầm. Gõ chữ thường hay chữ hoa đều được. Mã dài như vậy vì cứ 60 giây lại xin được mã mới: mã 6 số sẽ bị đoán dần.
   - Hết hạn sau 15 phút, dùng một lần.
-  - Mỗi mã cho thử tối đa 5 lần, tính chung mọi IP.
+  - Mỗi mã cho thử tối đa 5 lần, tính chung mọi IP. Lượt thử được lưu trước khi so mã, nên nhập sai vẫn bị tính.
   - Sai, hết hạn hay hết lượt đều trả 400 và không tiết lộ tài khoản có tồn tại hay không.
 - **Token xác minh / đổi email:** dài 43 ký tự, dùng một lần, đúng mục đích. Token xác minh hết hạn sau 24 giờ, token đổi email sau 15 phút.
 - **Cooldown:** 60 giây cho mỗi tài khoản và mục đích. Yêu cầu trong cooldown vẫn nhận 202 nhưng không gửi mã mới (riêng `change-email` trả 429). Mã mới làm mã cũ cùng mục đích mất hiệu lực.

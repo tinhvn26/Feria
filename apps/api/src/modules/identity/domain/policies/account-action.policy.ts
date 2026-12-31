@@ -28,8 +28,11 @@ export function accountActionLifetimeMinutes(purpose: AccountActionPurpose): num
   return purpose === 'VERIFY_EMAIL' ? 24 * 60 : 15;
 }
 
-export function accountActionCooldownStart(now: Date): Date {
-  return new Date(now.getTime() - ACCOUNT_ACTION_COOLDOWN_MS);
+export function isAccountActionCoolingDown(latest: { createdAt: Date } | null, now: Date): boolean {
+  return (
+    latest !== null &&
+    latest.createdAt.getTime() > now.getTime() - ACCOUNT_ACTION_COOLDOWN_MS
+  );
 }
 
 export function isEmailChangeNotice(

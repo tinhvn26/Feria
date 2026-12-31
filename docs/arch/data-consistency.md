@@ -18,7 +18,7 @@ Domain entity, record Prisma và response DTO là ba thứ tách riêng. Adapter
 - Bản ghi chính cùng các bảng phụ (nhật ký, `MediaUsage`, sổ biến động tồn kho) được lưu cùng nhau, hoặc không lưu gì.
 - **Chạm nhiều module** thì vẫn một transaction, điều phối ở adapter. Ví dụ `catalog-integrity.ts` gọi `contracts/*.persistence.ts` của Identity, Shops và Media; `prisma-order-unit-of-work.ts` gọi `reservationsInTransaction` của Inventory để đổi đơn và hàng giữ cùng lúc. Không gọi HTTP nội bộ.
 - Hàm chạy trong transaction của module khác không tự thử lại: xung đột ghi huỷ cả transaction, nên chỉ nơi mở transaction mới chạy lại được.
-- Service mở transaction qua `run()` của port: `InventoryUnitOfWork`, `OrderUnitOfWork`, `CatalogWorkflowRepository` (bản sửa và phê duyệt), `MediaRepository`. Quy tắc nằm ở service và domain, adapter chỉ đọc và lưu.
+- Service mở transaction qua `run()` của port: `InventoryUnitOfWork`, `OrderUnitOfWork`, `CatalogWorkflowRepository` (bản sửa và phê duyệt), `MediaRepository`. Identity làm tương tự qua `transaction(khoá, ...)` của `UserRepository` và `AccountActionRepository`. Quy tắc nằm ở service và domain, adapter chỉ đọc và lưu.
 - **Xung đột ghi:** transaction chạy ở mức `Serializable`, nên PostgreSQL huỷ một trong hai transaction đụng nhau. `PrismaService.$transaction` (dạng hàm) tự chạy lại cả transaction, tối đa 10 lần, và là nơi duy nhất thử lại loại lỗi này. Vì vậy code bên trong chỉ được đụng tới database, và không được bắt hay đổi lỗi xung đột (`isWriteConflict`).
 - **Đông request:** pool có 10 kết nối. Transaction chờ kết nối trống tối đa 15 giây (`maxWait` trong `PrismaService`), quá thì request lỗi 500.
 

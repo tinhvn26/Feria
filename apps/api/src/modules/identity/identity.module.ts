@@ -184,6 +184,8 @@ import { RateLimitGuard } from './presentation/http/guards/rate-limit.guard.js';
           },
           messages,
           attempts,
+          { next: randomUUID },
+          { now: () => new Date() },
         ),
     },
     {

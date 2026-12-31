@@ -5,8 +5,7 @@ import { api, callApi } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/errors";
 import type { QuoteFn } from "./cart";
 import type { CartResult } from "./cart-store";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { UUID } from "@/shared/lib/uuid";
 
 // Input comes from the browser, so every action checks it before it reaches the API or a path.
 const isVariantId = (value: unknown): value is string => typeof value === "string" && UUID.test(value);

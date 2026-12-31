@@ -3,6 +3,7 @@
 import type { PlacedOrders } from "@feria/contracts";
 import { api } from "@/shared/api/client";
 import { orderErrorMessage } from "@/features/orders/orders";
+import { UUID } from "@/shared/lib/uuid";
 
 export type AddressField = "recipientName" | "phoneNumber" | "addressLine" | "note";
 
@@ -17,7 +18,6 @@ export type PlaceOrderResult =
   | { ok: true; checkoutId: string; orderIds: string[] }
   | { ok: false; status: number; code: string | null; error: string; field?: AddressField };
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const invalid = (error: string, field?: AddressField): PlaceOrderResult => ({ ok: false, status: 400, code: null, error, field });
 
 /** Same limits as the API (docs/backend/orders.md), checked here so errors land on the right field in Vietnamese. */

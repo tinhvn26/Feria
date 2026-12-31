@@ -38,7 +38,7 @@ export function proposalChanges(live: SellerProduct, proposal: SellerProduct, ca
 }
 
 const codeMessages: Record<string, string> = {
-  CATALOG_VERSION_CONFLICT: "Yêu cầu này vừa được xử lý hoặc thay đổi. Tải lại trang để xem trạng thái mới.",
+  CATALOG_VERSION_CONFLICT: "Mục này vừa được người khác xử lý hoặc thay đổi. Tải lại trang để xem trạng thái mới.",
 };
 
 /** A known code first, then the API's own sentence (catalog rules explain themselves), then the generic text. */

@@ -5,7 +5,7 @@ Frontend Next.js 16 (App Router, Cache Components) + React 19 + Tailwind CSS 4. 
 - **Tài khoản:** đăng ký, đăng nhập, khôi phục mật khẩu, hồ sơ, bảo mật, thiết bị đăng nhập.
 - **Người mua:** trang chủ, tìm kiếm có bộ lọc, chi tiết sản phẩm, trang shop, giỏ hàng, thanh toán khi nhận hàng, đơn mua (xem, huỷ, đánh giá).
 - **Kênh người bán** (`/seller`): mở shop, đăng sản phẩm có phân loại và ảnh rồi gửi duyệt, nhập và điều chỉnh tồn kho, xác nhận, giao và huỷ đơn.
-- **Quản trị** (`/admin`, chỉ ADMIN): duyệt sản phẩm (so với bản đang bán), đơn hàng toàn sàn, danh mục kèm thuộc tính phân loại, thương hiệu, tạm khoá shop, khoá và đổi vai trò người dùng.
+- **Quản trị** (`/admin`, chỉ ADMIN): số liệu tổng quan, duyệt sản phẩm (so với bản đang bán), xem và gỡ sản phẩm, đơn hàng toàn sàn, danh mục kèm thuộc tính phân loại, thương hiệu, tạm khoá shop, khoá và đổi vai trò người dùng.
 
 Cấu trúc code, danh sách trang, cách web đọc và ghi dữ liệu: [docs/frontend](../../docs/frontend/README.md).
 

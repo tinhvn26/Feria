@@ -16,8 +16,8 @@ import { field, type FormState } from "@/shared/lib/form-state";
 import { getShopProduct } from "./api";
 import { parseVnd, type ProductOperation } from "./products";
 import { sellerErrorMessage } from "./seller";
+import { UUID } from "@/shared/lib/uuid";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SKU = /^[A-Z0-9][A-Z0-9._-]{0,63}$/;
 const INVALID = "Yêu cầu không hợp lệ. Tải lại trang rồi thử lại.";
 const STALE = "Sản phẩm vừa thay đổi ở nơi khác. Tải lại trang rồi thử lại.";

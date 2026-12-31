@@ -5,8 +5,7 @@ import type { Order, OrderReview } from "@feria/contracts";
 import { api } from "@/shared/api/client";
 import { field, type FormState } from "@/shared/lib/form-state";
 import { orderErrorMessage } from "./orders";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { UUID } from "@/shared/lib/uuid";
 
 /** Buyer cancels their own PLACED order. The reason is optional for buyers (docs/backend/orders.md). */
 export async function cancelOrder(_state: FormState, form: FormData): Promise<FormState> {

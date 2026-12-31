@@ -1,27 +1,18 @@
 import Link from "next/link";
 import { USER_ROLES } from "@feria/contracts";
-import { formatDateTime } from "@/features/orders/components/order-parts";
 import { getMe } from "@/shared/session/session";
 import { Pagination } from "@/shared/ui/pagination";
 import { buttonClass } from "@/shared/ui/ui";
 import { deleteUser } from "../actions";
 import { listShops, listUsers } from "../api";
-import { listQuery, ROLE_LABEL } from "../people";
+import { fieldClass, listQuery, pageHref, ROLE_LABEL } from "../people";
 import { adminErrorMessage } from "../reviews";
 import { ShopStatusForm, UserControls } from "./people-forms";
 import { DeleteForm } from "./taxonomy-forms";
+import { formatDateTime } from "@/shared/lib/date";
 
 const PAGE_SIZE = 20;
 type Params = Promise<Record<string, string | string[] | undefined>>;
-
-const fieldClass = "min-h-10 rounded-md border border-zinc-300 bg-white px-3 text-sm focus:border-brand focus:ring-2 focus:ring-brand/30 focus:outline-none";
-
-function pageHref(path: string, query: Record<string, string | undefined>, page: number) {
-  const params = new URLSearchParams(Object.entries(query).filter((entry): entry is [string, string] => Boolean(entry[1])));
-  if (page > 1) params.set("page", String(page));
-  const text = params.toString();
-  return text ? `${path}?${text}` : path;
-}
 
 function Badge({ ok, children }: { ok: boolean; children: string }) {
   return <span className={`rounded px-2 py-0.5 text-xs font-medium ring-1 ${ok ? "bg-green-50 text-green-800 ring-green-200" : "bg-red-50 text-red-800 ring-red-200"}`}>{children}</span>;
@@ -155,6 +146,9 @@ export async function ShopManager({ searchParams }: { searchParams: Params }) {
                   </span>
                 </span>
                 <Badge ok={shop.status === "ACTIVE"}>{shop.status === "ACTIVE" ? "Hoạt động" : "Tạm khoá"}</Badge>
+                <Link href={`/admin/products?shopId=${shop.id}`} className="text-brand hover:underline">
+                  Sản phẩm
+                </Link>
                 <Link href={`/admin/orders?shopId=${shop.id}`} className="text-brand hover:underline">
                   Đơn hàng
                 </Link>

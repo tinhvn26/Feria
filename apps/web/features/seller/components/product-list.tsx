@@ -1,23 +1,15 @@
 import Link from "next/link";
 import { PackageOpen, Plus } from "lucide-react";
-import { PRODUCT_STATUSES, type ProductStatus, type SellerProduct } from "@feria/contracts";
+import { PRODUCT_STATUSES, type ProductStatus } from "@feria/contracts";
 import { LineImage } from "@/features/orders/components/order-parts";
-import { formatVnd } from "@/shared/lib/money";
 import { Pagination } from "@/shared/ui/pagination";
 import { buttonClass } from "@/shared/ui/ui";
 import { listShopProducts } from "../api";
-import { PRODUCT_STATUS_LABEL, productBadge } from "../products";
+import { PRODUCT_STATUS_LABEL, priceText, productBadge } from "../products";
 import { sellerErrorMessage } from "../seller";
 import { ProductBadge } from "./product-badge";
 
 const PAGE_SIZE = 20;
-
-function priceText(product: SellerProduct): string {
-  const prices = product.variants.filter((variant) => variant.isActive).map((variant) => variant.priceAmount);
-  if (prices.length === 0) return "Chưa có phân loại đang bán";
-  const [min, max] = [Math.min(...prices), Math.max(...prices)];
-  return min === max ? formatVnd(min) : `${formatVnd(min)} – ${formatVnd(max)}`;
-}
 
 export async function ProductList({ shopId, searchParams }: { shopId: string; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;

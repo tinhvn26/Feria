@@ -2,13 +2,12 @@
 
 import type { BrowsePage } from "@feria/contracts";
 import { browseProducts, getAvailability } from "./api";
+import { UUID } from "@/shared/lib/uuid";
 
 export async function loadMoreProducts(cursor: string): Promise<BrowsePage> {
   if (typeof cursor !== "string" || cursor.length === 0 || cursor.length > 500) throw new Error("Cursor không hợp lệ");
   return browseProducts(cursor);
 }
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** In-stock flags for the given variants (no quantities: the API does not expose them). */
 export async function checkAvailability(variantIds: string[]): Promise<Record<string, boolean>> {

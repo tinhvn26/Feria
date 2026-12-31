@@ -79,7 +79,7 @@ function AccountLinks({ me }: { me: User | null }) {
           Kênh người bán
         </Link>
         {me.role === "ADMIN" && (
-          <Link href="/admin/reviews" className="block px-4 py-3 hover:bg-zinc-50">
+          <Link href="/admin" className="block px-4 py-3 hover:bg-zinc-50">
             Trang quản trị
           </Link>
         )}

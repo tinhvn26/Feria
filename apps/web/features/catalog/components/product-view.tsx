@@ -8,6 +8,7 @@ import { toProductsQuery } from "../search-params";
 import { ProductGrid } from "./product-card";
 import { ProductDetail } from "./product-detail";
 import { ProductReviews } from "./product-reviews";
+import { formatMonth } from "@/shared/lib/date";
 
 export async function ProductView({ params }: { params: Promise<{ slug: string }> }) {
   const product = await getProduct((await params).slug);
@@ -62,7 +63,7 @@ export async function ProductView({ params }: { params: Promise<{ slug: string }
           </span>
           <div className="min-w-0 flex-1">
             <p className="font-semibold text-zinc-900">{shop.name}</p>
-            <p className="text-sm text-zinc-600">Tham gia {new Intl.DateTimeFormat("vi-VN", { month: "2-digit", year: "numeric" }).format(new Date(shop.createdAt))}</p>
+            <p className="text-sm text-zinc-600">Tham gia {formatMonth(shop.createdAt)}</p>
           </div>
           <Link href={`/shops/${shop.id}`} className="inline-flex min-h-10 items-center rounded border border-zinc-300 px-4 text-sm font-medium text-zinc-800 hover:border-brand hover:text-brand">
             Xem shop

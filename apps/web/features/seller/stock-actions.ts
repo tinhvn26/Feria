@@ -5,8 +5,8 @@ import { MAX_STOCK_QUANTITY, WAREHOUSE_CODE } from "@feria/contracts";
 import { api } from "@/shared/api/client";
 import { field, type FormState } from "@/shared/lib/form-state";
 import { sellerErrorMessage } from "./seller";
+import { UUID } from "@/shared/lib/uuid";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVALID = "Yêu cầu không hợp lệ. Tải lại trang rồi thử lại.";
 
 /** Whole numbers only: "12.5" or "1e3" are refused, not rounded. */

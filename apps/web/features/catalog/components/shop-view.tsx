@@ -4,6 +4,7 @@ import { Pagination } from "@/shared/ui/pagination";
 import { ProductGrid, ProductGridSkeleton } from "./product-card";
 import { getShop, searchProducts } from "../api";
 import { parseSearch, searchHref, toProductsQuery } from "../search-params";
+import { formatMonth } from "@/shared/lib/date";
 
 const PAGE_SIZE = 24;
 
@@ -13,7 +14,7 @@ export async function ShopView({ params, searchParams }: { params: Promise<{ id:
   const { page } = parseSearch(await searchParams);
   const state = { shopId: shop.id, sort: "newest" as const, page, attrs: {} };
   const results = await searchProducts(toProductsQuery(state, PAGE_SIZE));
-  const joined = new Intl.DateTimeFormat("vi-VN", { month: "2-digit", year: "numeric" }).format(new Date(shop.createdAt));
+  const joined = formatMonth(shop.createdAt);
 
   return (
     <div className="space-y-4">

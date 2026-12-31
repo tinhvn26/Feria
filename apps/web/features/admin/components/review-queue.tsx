@@ -4,19 +4,20 @@ import { ClipboardCheck, ExternalLink } from "lucide-react";
 import { type CatalogReview, REVIEW_STATUSES } from "@feria/contracts";
 import { flattenCategories, getBrands, getCategoryTree, getShop } from "@/features/catalog/api";
 import { attributeLabel } from "@/features/catalog/attributes";
-import { formatDateTime } from "@/features/orders/components/order-parts";
 import { formatVnd } from "@/shared/lib/money";
+import { Pagination } from "@/shared/ui/pagination";
 import { getAdminProduct, listReviews } from "../api";
+import { listQuery, pageHref } from "../people";
 import { adminErrorMessage, proposalChanges, REVIEW_STATUS_LABEL } from "../reviews";
 import { ReviewDecision } from "./review-decision";
+import { formatDateTime } from "@/shared/lib/date";
 
 const LIMIT = 20;
 
 export async function ReviewQueue({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const params = await searchParams;
-  const status = REVIEW_STATUSES.find((value) => value === params.status) ?? "PENDING";
-  const [result, tree, brands] = await Promise.all([listReviews(status, LIMIT), getCategoryTree(), getBrands()]);
-  const reviews = result.ok ? result.data : [];
+  const { value: status = "PENDING", page } = listQuery(await searchParams, "status", REVIEW_STATUSES);
+  const [result, tree, brands] = await Promise.all([listReviews(status, page, LIMIT), getCategoryTree(), getBrands()]);
+  const reviews = result.ok ? result.data.items : [];
   const categories = new Map(flattenCategories(tree).map((category) => [category.id, category.name]));
   const categoryName = (id: string) => categories.get(id) ?? "Danh mục đã xoá";
   // Live products only matter while deciding: a pending edit is checked against what is on sale.
@@ -67,7 +68,7 @@ export async function ReviewQueue({ searchParams }: { searchParams: Promise<Reco
           ))}
         </ul>
       )}
-      {result.ok && reviews.length === LIMIT && <p className="text-center text-sm text-zinc-500">Đang hiện {LIMIT} yêu cầu mới nhất.</p>}
+      {result.ok && <Pagination page={page} pages={result.data.pages} href={(n) => pageHref("/admin/reviews", { status: status === "PENDING" ? undefined : status }, n)} />}
     </div>
   );
 }

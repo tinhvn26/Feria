@@ -1,4 +1,5 @@
 import { MAX_STOCK_QUANTITY, type MovementType } from "@feria/contracts";
+import { UUID } from "@/shared/lib/uuid";
 
 export const MOVEMENT_LABEL: Record<MovementType, string> = {
   RECEIPT: "Nhập kho",
@@ -10,8 +11,6 @@ export const MOVEMENT_LABEL: Record<MovementType, string> = {
   EXPIRE: "Hết hạn giữ",
   SHIP: "Giao hàng",
 };
-
-export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 /** Reads ?max=&shop=&page= leniently: anything the API would refuse is dropped. */
 export function overviewQuery(raw: Record<string, string | string[] | undefined>) {

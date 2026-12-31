@@ -7,8 +7,8 @@ import { api } from "@/shared/api/client";
 import { field, type FormState } from "@/shared/lib/form-state";
 import { adminErrorMessage } from "./reviews";
 import { parseDefinitions } from "./taxonomy";
+import { UUID } from "@/shared/lib/uuid";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const INVALID = "Yêu cầu không hợp lệ. Tải lại trang rồi thử lại.";
 
 /** Every form value as typed, to put back into the form when the save fails. */

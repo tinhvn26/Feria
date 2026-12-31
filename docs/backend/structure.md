@@ -31,6 +31,8 @@ identity/
 ├── domain/
 │   ├── entities/user.ts              # Interface User + các hàm đổi tài khoản (mật khẩu, email, vai trò...)
 │   ├── entities/account-action.ts    # Interface AccountAction (mã OTP, link) + issueAccountAction
+│   ├── entities/auth-session.ts      # Interface AuthSession + phiên còn dùng được không, xoay token, thu hồi
+│   ├── entities/two-factor.ts        # Interface TwoFactor + cài, bật, dùng mã trong app và mã dự phòng
 │   ├── errors/                       # auth, users, account-actions
 │   ├── policies/                     # user-input, profile-input, password-strength (mật khẩu dễ đoán), user-security (admin cuối),
 │   │                                 # account-action, totp (mã trong app), two-factor (khi nào bắt buộc)

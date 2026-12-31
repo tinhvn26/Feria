@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { fakeUserStore } from '../../../../../test/support/fake-user-store.js';
 import type { User } from '../../domain/entities/user.js';
 import {
   GuessablePasswordError,
@@ -10,13 +11,21 @@ import {
   TooManyLoginAttemptsError,
 } from '../../domain/errors/auth.errors.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
-import type { SessionRepository } from '../ports/session.repository.js';
+import type {
+  SessionLock,
+  SessionRecord,
+  SessionRepository,
+  SessionStore,
+} from '../ports/session.repository.js';
 import type { TokenIssuer } from '../ports/token-issuer.js';
 import type { AuthUserRepository } from '../ports/user.repository.js';
 import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
 import { InvalidTwoFactorCodeError } from '../../domain/errors/two-factor.errors.js';
 import type { RegisterInput } from './register.input.js';
 import { AuthService } from './auth.service.js';
+
+const sha256 = (value: string) =>
+  createHash('sha256').update(value).digest('hex');
 
 function setup() {
   const now = new Date('2026-01-01T00:00:00Z');
@@ -72,31 +81,38 @@ function setup() {
     id: 'session',
     userId: 'user',
     authVersion: 4,
-    refreshTokenHash: 'existing-hash',
+    refreshTokenHash: sha256('old-refresh'),
     createdAt: now,
     lastUsedAt: now,
     expiresAt: new Date(now.getTime() + 60000),
     revokedAt: null,
   };
+  const record: SessionRecord = {
+    session,
+    account: user,
+    twoFactorEnabled: false,
+  };
+  const store = {
+    ...fakeUserStore(user),
+    find: vi.fn<SessionStore['find']>().mockResolvedValue(record),
+    create: vi.fn<SessionStore['create']>().mockResolvedValue(undefined),
+    saveSession: vi
+      .fn<SessionStore['saveSession']>()
+      .mockResolvedValue(undefined),
+  } satisfies SessionStore;
+  const transaction = vi.fn(
+    <T>(_lock: SessionLock, work: (store: SessionStore) => Promise<T>) =>
+      work(store),
+  );
   const sessions = {
-    createIfActive: vi
-      .fn<SessionRepository['createIfActive']>()
-      .mockResolvedValue(true),
-    findActive: vi
-      .fn<SessionRepository['findActive']>()
-      .mockResolvedValue({
-        session,
-        role: 'CUSTOMER',
-        twoFactorEnabled: false,
-      }),
-    rotateRefreshToken: vi
-      .fn<SessionRepository['rotateRefreshToken']>()
-      .mockResolvedValue(true),
+    find: vi.fn<SessionRepository['find']>().mockResolvedValue(record),
     revoke: vi.fn(),
-    revokeAll: vi.fn(),
     listActive: vi
       .fn<SessionRepository['listActive']>()
       .mockResolvedValue([session]),
+    // vi.fn() loses the type parameter of a generic function.
+    transaction: transaction as typeof transaction &
+      SessionRepository['transaction'],
   } satisfies SessionRepository;
   const verification = {
     requestVerification: vi
@@ -139,6 +155,8 @@ function setup() {
     passwords,
     tokens,
     sessions,
+    store,
+    record,
     session,
     result,
   };
@@ -173,16 +191,16 @@ describe('AuthService two-factor sign-in', () => {
   const input = { email: 'owner@example.com', password: 'password' };
 
   it('checks the code after the password and before opening a session', async () => {
-    const { service, twoFactor, sessions, attempts } = setup();
+    const { service, twoFactor, store, attempts } = setup();
     twoFactor.checkSignIn.mockRejectedValueOnce(new InvalidTwoFactorCodeError());
     await expect(
       service.login({ ...input, code: '123456' }),
     ).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
     expect(twoFactor.checkSignIn).toHaveBeenCalledWith('user', '123456');
-    expect(sessions.createIfActive).not.toHaveBeenCalled();
+    expect(store.create).not.toHaveBeenCalled();
     expect(attempts.clear).not.toHaveBeenCalled();
     await service.login({ ...input, code: '654321' });
-    expect(sessions.createIfActive).toHaveBeenCalledOnce();
+    expect(store.create).toHaveBeenCalledOnce();
   });
 
   it('never mentions the code to someone with the wrong password', async () => {
@@ -199,12 +217,12 @@ describe('AuthService session boundary', () => {
   it.each(['CUSTOMER', 'EMPLOYER', 'ADMIN'] as const)(
     'allows active %s accounts to log in without changing their role',
     async (role) => {
-      const { user, users, service, result, sessions } = setup();
+      const { user, users, service, result, store } = setup();
       users.findByEmail.mockResolvedValue({ ...user, role });
       await expect(
         service.login({ email: user.emailNormalized, password: 'password' }),
       ).resolves.toBe(result);
-      expect(sessions.createIfActive).toHaveBeenCalledWith(
+      expect(store.create).toHaveBeenCalledWith(
         expect.objectContaining({
           userId: user.id,
           authVersion: user.authVersion,
@@ -217,7 +235,7 @@ describe('AuthService session boundary', () => {
   it.each(['USER', 'EMPLOYEE', 'UNKNOWN'])(
     'rejects a legacy or unknown account role whatever the password: %s',
     async (role) => {
-      const { user, users, service, passwords, sessions } = setup();
+      const { user, users, service, passwords, store } = setup();
       users.findByEmail.mockResolvedValue({ ...user, role } as unknown as User);
       await expect(
         service.login({ email: user.emailNormalized, password: 'password' }),
@@ -226,27 +244,28 @@ describe('AuthService session boundary', () => {
         'password',
         null,
       );
-      expect(sessions.createIfActive).not.toHaveBeenCalled();
+      expect(store.create).not.toHaveBeenCalled();
     },
   );
 
   it('spends a password check on an unknown email too, so timing does not reveal accounts', async () => {
-    const { service, users, passwords, sessions } = setup();
+    const { service, users, passwords, store } = setup();
     users.findByEmail.mockResolvedValue(null);
     await expect(
       service.login({ email: 'nobody@example.com', password: 'password' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
     expect(passwords.verify).toHaveBeenCalledExactlyOnceWith('password', null);
-    expect(sessions.createIfActive).not.toHaveBeenCalled();
+    expect(store.create).not.toHaveBeenCalled();
   });
 
   it('persists only a refresh hash with the verified credential version at login', async () => {
-    const { service, sessions, users, result, now } = setup();
+    const { service, sessions, store, users, result, now } = setup();
     await expect(
       service.login({ email: ' OWNER@EXAMPLE.COM ', password: 'password' }),
     ).resolves.toBe(result);
     expect(users.findByEmail).toHaveBeenCalledWith('owner@example.com');
-    const stored = sessions.createIfActive.mock.calls[0][0];
+    expect(sessions.transaction.mock.calls[0][0]).toEqual({ userId: 'user' });
+    const stored = store.create.mock.calls[0][0];
     expect(stored).toMatchObject({
       id: 'generated-id',
       userId: 'user',
@@ -255,25 +274,32 @@ describe('AuthService session boundary', () => {
       lastUsedAt: now,
       revokedAt: null,
     });
-    expect(stored.refreshTokenHash).toBe(
-      createHash('sha256').update(result.refreshToken).digest('hex'),
-    );
+    expect(stored.refreshTokenHash).toBe(sha256(result.refreshToken));
     expect(stored.expiresAt.getTime() - stored.createdAt.getTime()).toBe(
       604800000,
     );
     expect(JSON.stringify(stored)).not.toContain(result.refreshToken);
   });
 
-  it('does not return tokens if credentials change between password verification and persistence', async () => {
-    const { service, sessions } = setup();
-    sessions.createIfActive.mockResolvedValue(false);
-    await expect(
-      service.login({ email: 'owner@example.com', password: 'password' }),
-    ).rejects.toBeInstanceOf(InvalidCredentialsError);
-  });
+  it.each([
+    null,
+    { status: 'LOCKED' as const },
+    { deletedAt: new Date() },
+    { authVersion: 5 },
+  ])(
+    'opens no session if the account changes between password verification and persistence: %j',
+    async (change) => {
+      const { service, store, user } = setup();
+      store.findById.mockResolvedValue(change && { ...user, ...change });
+      await expect(
+        service.login({ email: 'owner@example.com', password: 'password' }),
+      ).rejects.toBeInstanceOf(InvalidCredentialsError);
+      expect(store.create).not.toHaveBeenCalled();
+    },
+  );
 
   it('never creates sessions for deleted accounts or wrong passwords', async () => {
-    const { service, user, userData, users, passwords, sessions } = setup();
+    const { service, user, userData, users, passwords, store } = setup();
     users.findByEmail.mockResolvedValue({ ...userData, deletedAt: new Date() });
     await expect(
       service.login({ email: user.emailNormalized, password: 'password' }),
@@ -284,33 +310,92 @@ describe('AuthService session boundary', () => {
     await expect(
       service.login({ email: user.emailNormalized, password: 'password' }),
     ).rejects.toBeInstanceOf(InvalidCredentialsError);
-    expect(sessions.createIfActive).not.toHaveBeenCalled();
+    expect(store.create).not.toHaveBeenCalled();
   });
 
   it('rotates both tokens without extending the established session deadline', async () => {
-    const { service, tokens, sessions, session, result, now } = setup();
+    const { service, tokens, sessions, store, session, result, now } = setup();
     await expect(service.refresh('old-refresh')).resolves.toBe(result);
-    expect(sessions.findActive).toHaveBeenCalledWith('session', 'user', now);
+    expect(sessions.find).toHaveBeenCalledWith('session', 'user');
     expect(tokens.issue).toHaveBeenCalledWith(
       'user',
       'session',
       session.expiresAt,
     );
-    expect(sessions.rotateRefreshToken).toHaveBeenCalledWith(
-      'session',
-      'user',
-      createHash('sha256').update('old-refresh').digest('hex'),
-      createHash('sha256').update(result.refreshToken).digest('hex'),
-      now,
+    expect(sessions.transaction.mock.calls[0][0]).toEqual({
+      sessionId: 'session',
+    });
+    expect(store.find).toHaveBeenCalledWith('session', 'user');
+    expect(store.saveSession).toHaveBeenCalledExactlyOnceWith(
+      {
+        ...session,
+        refreshTokenHash: sha256(result.refreshToken),
+        lastUsedAt: now,
+      },
+      session.refreshTokenHash,
     );
   });
 
-  it('does not return tokens after a concurrent revoke or refresh replay', async () => {
+  it('issues nothing for a session that is no longer active', async () => {
+    const { service, tokens, sessions, record, session, now } = setup();
+    for (const found of [
+      null,
+      { ...record, session: { ...session, revokedAt: now } },
+      { ...record, account: { ...record.account, authVersion: 5 } },
+    ]) {
+      sessions.find.mockResolvedValue(found);
+      await expect(service.refresh('old-refresh')).rejects.toBeInstanceOf(
+        InvalidRefreshTokenError,
+      );
+    }
+    expect(tokens.issue).not.toHaveBeenCalled();
+    expect(sessions.transaction).not.toHaveBeenCalled();
+  });
+
+  it('revokes the session when an old refresh token comes back', async () => {
+    const { service, store, session, now } = setup();
+    await expect(service.refresh('replayed-refresh')).rejects.toBeInstanceOf(
+      InvalidRefreshTokenError,
+    );
+    expect(store.saveSession).toHaveBeenCalledExactlyOnceWith(
+      { ...session, revokedAt: now },
+      session.refreshTokenHash,
+    );
+  });
+
+  it('commits that revocation instead of rolling it back', async () => {
     const { service, sessions } = setup();
-    sessions.rotateRefreshToken.mockResolvedValue(false);
+    await expect(service.refresh('replayed-refresh')).rejects.toThrow();
+    await expect(
+      sessions.transaction.mock.results[0].value,
+    ).resolves.toBe(false);
+  });
+
+  it('revokes the session when the account changes during the refresh', async () => {
+    const { service, store, record, session, now } = setup();
+    store.find.mockResolvedValue({
+      ...record,
+      account: { ...record.account, status: 'LOCKED' },
+    });
     await expect(service.refresh('old-refresh')).rejects.toBeInstanceOf(
       InvalidRefreshTokenError,
     );
+    expect(store.saveSession).toHaveBeenCalledExactlyOnceWith(
+      { ...session, revokedAt: now },
+      session.refreshTokenHash,
+    );
+  });
+
+  it('keeps the first revocation time of a session revoked during the refresh', async () => {
+    const { service, store, record, session } = setup();
+    store.find.mockResolvedValue({
+      ...record,
+      session: { ...session, revokedAt: new Date(0) },
+    });
+    await expect(service.refresh('old-refresh')).rejects.toBeInstanceOf(
+      InvalidRefreshTokenError,
+    );
+    expect(store.saveSession).not.toHaveBeenCalled();
   });
 
   it('does not touch sessions when a refresh token signature is invalid', async () => {
@@ -319,8 +404,22 @@ describe('AuthService session boundary', () => {
     await expect(service.refresh('forged-refresh')).rejects.toBeInstanceOf(
       InvalidRefreshTokenError,
     );
-    expect(sessions.findActive).not.toHaveBeenCalled();
-    expect(sessions.rotateRefreshToken).not.toHaveBeenCalled();
+    expect(sessions.find).not.toHaveBeenCalled();
+    expect(sessions.transaction).not.toHaveBeenCalled();
+  });
+
+  it('signs out everywhere, including a sign-in under way', async () => {
+    const { service, sessions, store, user, now } = setup();
+    await service.logoutAll('user');
+    expect(sessions.transaction.mock.calls[0][0]).toEqual({ userId: 'user' });
+    expect(store.save).toHaveBeenCalledExactlyOnceWith(
+      { ...user, authVersion: 5, updatedAt: now },
+      4,
+    );
+    expect(store.revokeCredentials).toHaveBeenCalledExactlyOnceWith(
+      'user',
+      now,
+    );
   });
 
   it('never exposes refresh hashes or credential versions in session listings', async () => {

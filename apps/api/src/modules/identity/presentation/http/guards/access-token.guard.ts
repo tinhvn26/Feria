@@ -14,10 +14,8 @@ import { TOKEN_ISSUER } from '../../../application/ports/token-issuer.js';
 import type { TokenIssuer } from '../../../application/ports/token-issuer.js';
 import { SESSION_REPOSITORY } from '../../../application/ports/session.repository.js';
 import type { SessionRepository } from '../../../application/ports/session.repository.js';
-import {
-  isUserRole,
-  type UserRole,
-} from '../../../domain/types/user-role.type.js';
+import { isSessionActive } from '../../../domain/entities/auth-session.js';
+import type { UserRole } from '../../../domain/types/user-role.type.js';
 import { mustSetUpTwoFactor } from '../../../domain/policies/two-factor.policy.js';
 import { WITHOUT_TWO_FACTOR } from '../decorators/allow-without-two-factor.decorator.js';
 
@@ -57,18 +55,21 @@ export class AccessTokenGuard implements CanActivate {
       throw new UnauthorizedException('Access token không hợp lệ hoặc đã hết hạn');
     }
 
-    const active = await this.sessionRepository.findActive(
+    const found = await this.sessionRepository.find(
       subject.sessionId,
       subject.userId,
-      new Date(),
     );
-    if (!active || !isUserRole(active.role)) {
+    if (!found || !isSessionActive(found.session, found.account, new Date())) {
       throw new UnauthorizedException('Phiên đăng nhập không hợp lệ hoặc đã hết hạn');
     }
 
+    const { role } = found.account;
     // Here and not in AdminRoleGuard: sellers' routes also let administrators act on any shop.
     if (
-      mustSetUpTwoFactor(active, this.config.adminTwoFactorRequired) &&
+      mustSetUpTwoFactor(
+        { role, twoFactorEnabled: found.twoFactorEnabled },
+        this.config.adminTwoFactorRequired,
+      ) &&
       !this.reflector.getAllAndOverride<boolean>(WITHOUT_TWO_FACTOR, [
         context.getHandler(),
         context.getClass(),
@@ -84,7 +85,7 @@ export class AccessTokenGuard implements CanActivate {
 
     request.userId = subject.userId;
     request.sessionId = subject.sessionId;
-    request.role = active.role;
+    request.role = role;
     return true;
   }
 }

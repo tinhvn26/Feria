@@ -52,7 +52,7 @@ export function isUserDeleted(user: User): boolean {
   return user.deletedAt !== null;
 }
 
-export function isUserActive(user: User): boolean {
+export function isUserActive(user: Pick<User, 'status' | 'deletedAt'>): boolean {
   return user.status === 'ACTIVE' && user.deletedAt === null;
 }
 
@@ -117,6 +117,11 @@ export function changeUserPassword(user: User, passwordHash: string, now: Date):
     authVersion: user.authVersion + 1,
     updatedAt: now,
   };
+}
+
+/** Ends every session, link and sign-in under way that was checked against the old version. */
+export function renewUserCredentials(user: User, now: Date): User {
+  return { ...user, authVersion: user.authVersion + 1, updatedAt: now };
 }
 
 export function verifyUserEmail(user: User, now: Date): User {

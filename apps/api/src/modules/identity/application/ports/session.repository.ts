@@ -1,29 +1,31 @@
-import type { UserRole } from '../../domain/types/user-role.type.js';
+import type {
+  AuthSession,
+  SessionAccount,
+} from '../../domain/entities/auth-session.js';
+import type { UserLock, UserStore } from './user.repository.js';
 
 export const SESSION_REPOSITORY = Symbol('SESSION_REPOSITORY');
 
-export interface AuthSession {
-  id: string;
-  userId: string;
-  authVersion: number;
-  refreshTokenHash: string;
-  expiresAt: Date;
-  createdAt: Date;
-  lastUsedAt: Date;
-  revokedAt: Date | null;
-}
+export type SessionLock = UserLock | { sessionId: string };
 
-export interface ActiveSession {
+export interface SessionRecord {
   session: AuthSession;
-  role: UserRole;
+  account: SessionAccount;
   twoFactorEnabled: boolean;
 }
 
+export interface SessionStore extends Pick<
+  UserStore,
+  'findById' | 'save' | 'revokeCredentials'
+> {
+  find(sessionId: string, userId: string): Promise<SessionRecord | null>;
+  create(session: AuthSession): Promise<void>;
+  saveSession(session: AuthSession, expectedRefreshTokenHash: string): Promise<void>;
+}
+
 export interface SessionRepository {
-  createIfActive(session: AuthSession): Promise<boolean>;
-  findActive(sessionId: string, userId: string, now: Date): Promise<ActiveSession | null>;
-  rotateRefreshToken(sessionId: string, userId: string, expectedHash: string, newHash: string, now: Date): Promise<boolean>;
+  transaction<T>(lock: SessionLock, work: (store: SessionStore) => Promise<T>): Promise<T>;
+  find(sessionId: string, userId: string): Promise<SessionRecord | null>;
   revoke(sessionId: string, userId: string, now: Date): Promise<void>;
-  revokeAll(userId: string, now: Date): Promise<void>;
   listActive(userId: string, now: Date): Promise<AuthSession[]>;
 }

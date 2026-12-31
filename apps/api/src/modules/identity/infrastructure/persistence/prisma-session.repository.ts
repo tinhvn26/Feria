@@ -1,115 +1,68 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma } from '../../../../platform/database/generated/client.js';
+import type { Prisma } from '../../../../platform/database/generated/client.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
-import { isUserRole, USER_ROLES } from '../../domain/types/user-role.type.js';
 import type {
-  ActiveSession,
-  AuthSession,
+  SessionLock,
+  SessionRecord,
   SessionRepository,
+  SessionStore,
 } from '../../application/ports/session.repository.js';
+import type { AuthSession } from '../../domain/entities/auth-session.js';
+import { InvalidRefreshTokenError } from '../../domain/errors/auth.errors.js';
+import { isUserRole, USER_ROLES } from '../../domain/types/user-role.type.js';
+import type { UserStatus } from '../../domain/types/user-status.type.js';
+import { lockUser, PrismaUserStore } from './prisma-user.repository.js';
+
+class PrismaSessionStore extends PrismaUserStore implements SessionStore {
+  find(sessionId: string, userId: string): Promise<SessionRecord | null> {
+    return findSession(this.db, sessionId, userId);
+  }
+
+  async create(session: AuthSession): Promise<void> {
+    await this.db.authSession.create({ data: session });
+  }
+
+  async saveSession(session: AuthSession, expectedRefreshTokenHash: string): Promise<void> {
+    const { count } = await this.db.authSession.updateMany({
+      where: {
+        id: session.id,
+        refreshTokenHash: expectedRefreshTokenHash,
+        revokedAt: null,
+      },
+      data: {
+        refreshTokenHash: session.refreshTokenHash,
+        lastUsedAt: session.lastUsedAt,
+        revokedAt: session.revokedAt,
+      },
+    });
+    if (count !== 1) throw new InvalidRefreshTokenError();
+  }
+}
 
 @Injectable()
 export class PrismaSessionRepository implements SessionRepository {
   constructor(private readonly prisma: PrismaService) {}
 
-  async createIfActive(session: AuthSession): Promise<boolean> {
+  async transaction<T>(lock: SessionLock, work: (store: SessionStore) => Promise<T>): Promise<T> {
     return this.prisma.$transaction(async (tx) => {
-      const matched = await tx.$executeRaw`
-        UPDATE "User" SET "authVersion" = "authVersion"
-        WHERE "id" = ${session.userId}
-          AND "status" = 'ACTIVE'
-          AND "deletedAt" IS NULL
-          AND "authVersion" = ${session.authVersion}
-          AND "role" IN (${Prisma.join([...USER_ROLES])})
-      `;
-      if (matched !== 1) return false;
-      await tx.authSession.create({ data: session });
-      return true;
+      if ('sessionId' in lock)
+        await tx.$executeRaw`
+          UPDATE "AuthSession" SET "authVersion" = "authVersion"
+          WHERE "id" = ${lock.sessionId}
+        `;
+      else await lockUser(tx, lock);
+      return work(new PrismaSessionStore(tx));
     });
   }
 
-  async findActive(sessionId: string, userId: string, now: Date): Promise<ActiveSession | null> {
-    const result = await this.prisma.authSession.findFirst({
-      where: {
-        id: sessionId,
-        userId,
-        revokedAt: null,
-        expiresAt: { gt: now },
-        user: { status: 'ACTIVE', deletedAt: null },
-      },
-      include: {
-        user: {
-          select: {
-            authVersion: true,
-            role: true,
-            twoFactor: { select: { enabledAt: true } },
-          },
-        },
-      },
-    });
-    if (!result || result.authVersion !== result.user.authVersion) {
-      return null;
-    }
-    const { user, ...session } = result;
-    if (!isUserRole(user.role)) return null;
-    return {
-      session,
-      role: user.role,
-      twoFactorEnabled: Boolean(user.twoFactor?.enabledAt),
-    };
-  }
-
-  async rotateRefreshToken(sessionId: string, userId: string, expectedHash: string, newHash: string, now: Date): Promise<boolean> {
-    return this.prisma.$transaction(async (tx) => {
-      const session = await tx.authSession.findFirst({
-        where: { id: sessionId, userId },
-        select: { authVersion: true },
-      });
-      if (!session) return false;
-
-      const rotated = await tx.authSession.updateMany({
-        where: {
-          id: sessionId,
-          userId,
-          refreshTokenHash: expectedHash,
-          revokedAt: null,
-          expiresAt: { gt: now },
-          user: {
-            status: 'ACTIVE',
-            deletedAt: null,
-            authVersion: session.authVersion,
-            role: { in: [...USER_ROLES] },
-          },
-        },
-        data: { refreshTokenHash: newHash, lastUsedAt: now },
-      });
-      if (rotated.count === 1) return true;
-
-      await tx.authSession.updateMany({
-        where: { id: sessionId, userId, revokedAt: null },
-        data: { revokedAt: now },
-      });
-      return false;
-    });
+  find(sessionId: string, userId: string): Promise<SessionRecord | null> {
+    return findSession(this.prisma, sessionId, userId);
   }
 
   async revoke(sessionId: string, userId: string, now: Date): Promise<void> {
     await this.prisma.authSession.updateMany({
       where: { id: sessionId, userId, revokedAt: null },
       data: { revokedAt: now },
-    });
-  }
-
-  async revokeAll(userId: string, now: Date): Promise<void> {
-    await this.prisma.$transaction(async (tx) => {
-      await tx.user.updateMany({
-        where: { id: userId, deletedAt: null },
-        data: { authVersion: { increment: 1 } },
-      });
-      await tx.authSession.updateMany({
-        where: { userId, revokedAt: null },
-        data: { revokedAt: now },
-      });
     });
   }
 
@@ -134,4 +87,34 @@ export class PrismaSessionRepository implements SessionRepository {
       orderBy: [{ lastUsedAt: 'desc' }, { id: 'asc' }],
     });
   }
+}
+
+async function findSession(
+  db: Prisma.TransactionClient,
+  sessionId: string,
+  userId: string,
+): Promise<SessionRecord | null> {
+  const result = await db.authSession.findFirst({
+    where: { id: sessionId, userId },
+    include: {
+      user: {
+        select: {
+          status: true,
+          deletedAt: true,
+          authVersion: true,
+          role: true,
+          twoFactor: { select: { enabledAt: true } },
+        },
+      },
+    },
+  });
+  if (!result) return null;
+  const { user, ...session } = result;
+  const { twoFactor, role, status, ...account } = user;
+  if (!isUserRole(role)) return null;
+  return {
+    session,
+    account: { ...account, role, status: status as UserStatus },
+    twoFactorEnabled: Boolean(twoFactor?.enabledAt),
+  };
 }

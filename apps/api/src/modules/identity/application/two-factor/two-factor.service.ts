@@ -1,5 +1,16 @@
 import { createHash, randomBytes } from 'node:crypto';
-import { isUserActive, type User } from '../../domain/entities/user.js';
+import {
+  enableTwoFactor,
+  spendRecoveryCode,
+  spendTotpStep,
+  startTwoFactorSetup,
+  type TwoFactor,
+} from '../../domain/entities/two-factor.js';
+import {
+  isUserActive,
+  renewUserCredentials,
+  type User,
+} from '../../domain/entities/user.js';
 import {
   InvalidTwoFactorCodeError,
   TooManyTwoFactorAttemptsError,
@@ -21,10 +32,7 @@ import { mustSetUpTwoFactor } from '../../domain/policies/two-factor.policy.js';
 import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
 import type { SecretCipher } from '../ports/secret-cipher.js';
-import type {
-  TwoFactor,
-  TwoFactorRepository,
-} from '../ports/two-factor.repository.js';
+import type { TwoFactorRepository } from '../ports/two-factor.repository.js';
 import type { UserReader } from '../ports/user.repository.js';
 import { verifyCurrentPassword } from '../shared/current-password.js';
 import { randomReadableCode } from '../shared/readable-code.js';
@@ -60,7 +68,7 @@ export class TwoFactorService {
         { role: user.role, twoFactorEnabled: enabled },
         this.options.requiredForAdmins,
       ),
-      recoveryCodesLeft: twoFactor?.recoveryCodesLeft ?? 0,
+      recoveryCodesLeft: twoFactor?.recoveryCodeHashes.length ?? 0,
     };
   }
 
@@ -69,9 +77,11 @@ export class TwoFactorService {
     if (user.role !== 'ADMIN') throw new TwoFactorNotAvailableError();
     await this.assertPassword(user, currentPassword);
     const secret = randomBytes(20);
-    if (!(await this.twoFactors.savePending(userId, this.cipher.seal(secret, userId)))) {
-      throw new TwoFactorAlreadyEnabledError();
-    }
+    const sealedSecret = this.cipher.seal(secret, userId);
+    await this.twoFactors.transaction({ userId }, async (store) => {
+      const current = await store.find(userId);
+      await store.saveTwoFactor(startTwoFactorSetup(current, userId, sealedSecret));
+    });
     return {
       secret: toBase32(secret),
       uri: totpSetupUri(secret, user.emailNormalized),
@@ -79,21 +89,29 @@ export class TwoFactorService {
   }
 
   async enable(userId: string, sessionId: string, code: string): Promise<string[]> {
-    const pending = await this.twoFactors.find(userId);
-    if (!pending) throw new TwoFactorNotSetUpError();
-    if (pending.enabledAt) throw new TwoFactorAlreadyEnabledError();
-    const step = this.findStep(userId, pending, normalizeCode(code));
-    if (step === null) throw new InvalidTwoFactorCodeError();
+    const now = this.clock.now();
     const codes = Array.from({ length: RECOVERY_CODES }, () => randomReadableCode(16));
-    const enabled = await this.twoFactors.enable({
-      userId,
-      sessionId,
-      sealedSecret: pending.sealedSecret,
-      step,
-      recoveryCodeHashes: codes.map(hashRecoveryCode),
-      now: this.clock.now(),
+    await this.twoFactors.transaction({ userId }, async (store) => {
+      const pending = await store.find(userId);
+      if (!pending) throw new TwoFactorNotSetUpError();
+      if (pending.enabledAt) throw new TwoFactorAlreadyEnabledError();
+      const step = this.findStep(pending, normalizeCode(code));
+      const user = await store.findById(userId);
+      if (!user || !isUserActive(user)) throw new TwoFactorNotSetUpError();
+
+      const recoveryCodeHashes = codes.map(hashRecoveryCode);
+      await store.saveTwoFactor(enableTwoFactor(pending, { step, recoveryCodeHashes, now }));
+      const renewed = renewUserCredentials(user, now);
+      await store.save(renewed, user.authVersion);
+      await store.retainSession({
+        sessionId,
+        userId,
+        expectedAuthVersion: user.authVersion,
+        nextAuthVersion: renewed.authVersion,
+        now,
+      });
+      await store.revokeCredentials(userId, now, sessionId);
     });
-    if (!enabled) throw new TwoFactorNotSetUpError();
     return codes.map((value) => value.match(/.{4}/g)!.join('-'));
   }
 
@@ -102,7 +120,7 @@ export class TwoFactorService {
     await this.assertPassword(user, currentPassword);
     const twoFactor = await this.twoFactors.find(userId);
     if (!twoFactor?.enabledAt) throw new TwoFactorNotSetUpError();
-    await this.spendCode(userId, twoFactor, code);
+    await this.spendCode(userId, code);
     await this.twoFactors.remove(userId);
   }
 
@@ -110,28 +128,37 @@ export class TwoFactorService {
     const twoFactor = await this.twoFactors.find(userId);
     if (!twoFactor?.enabledAt) return;
     if (!code?.trim()) throw new TwoFactorCodeRequiredError();
-    await this.spendCode(userId, twoFactor, code);
+    await this.spendCode(userId, code);
   }
 
-  private async spendCode(userId: string, twoFactor: TwoFactor, input: string): Promise<void> {
+  private async spendCode(userId: string, input: string): Promise<void> {
     const code = normalizeCode(input);
     if (!/^[0-9]{6}$/.test(code)) {
-      if (await this.twoFactors.useRecoveryCode(userId, hashRecoveryCode(code))) return;
-      throw new InvalidTwoFactorCodeError();
+      const hash = hashRecoveryCode(code);
+      return this.spend(userId, (twoFactor) => spendRecoveryCode(twoFactor, hash));
     }
     const account = `${userId}:two-factor`;
     const waitSeconds = await this.attempts.hit(account, CODE_ATTEMPTS, CODE_WINDOW_MS);
     if (waitSeconds > 0) throw new TooManyTwoFactorAttemptsError(waitSeconds);
-    const step = this.findStep(userId, twoFactor, code);
-    if (step === null || !(await this.twoFactors.useStep(userId, step))) {
-      throw new InvalidTwoFactorCodeError();
-    }
+    await this.spend(userId, (twoFactor) =>
+      spendTotpStep(twoFactor, this.findStep(twoFactor, code)),
+    );
     await this.attempts.clear(account);
   }
 
-  private findStep(userId: string, twoFactor: TwoFactor, code: string): number | null {
-    const secret = this.cipher.open(twoFactor.sealedSecret, userId);
-    return secret && findTotpStep(secret, code, this.clock.now());
+  private spend(userId: string, apply: (twoFactor: TwoFactor) => TwoFactor): Promise<void> {
+    return this.twoFactors.transaction({ userId }, async (store) => {
+      const current = await store.find(userId);
+      if (!current?.enabledAt) throw new InvalidTwoFactorCodeError();
+      await store.saveTwoFactor(apply(current));
+    });
+  }
+
+  private findStep(twoFactor: TwoFactor, code: string): number {
+    const secret = this.cipher.open(twoFactor.sealedSecret, twoFactor.userId);
+    const step = secret && findTotpStep(secret, code, this.clock.now());
+    if (step === null) throw new InvalidTwoFactorCodeError();
+    return step;
   }
 
   private async activeUser(userId: string): Promise<User> {

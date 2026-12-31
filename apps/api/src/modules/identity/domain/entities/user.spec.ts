@@ -16,6 +16,7 @@ import {
   createUser,
   deleteUser,
   promoteToFirstAdministrator,
+  renewUserCredentials,
   updateUserProfile,
   verifyUserEmail,
   type User,
@@ -129,6 +130,16 @@ describe('changeUserEmail', () => {
     expect(() => changeUserEmail(user, user.emailNormalized, later)).toThrow(
       'Email mới phải khác email hiện tại',
     );
+  });
+});
+
+describe('renewUserCredentials', () => {
+  it('only bumps authVersion', () => {
+    expect(renewUserCredentials(user, later)).toEqual({
+      ...user,
+      authVersion: user.authVersion + 1,
+      updatedAt: later,
+    });
   });
 });
 

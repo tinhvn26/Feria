@@ -7,9 +7,35 @@ import type {
   TokenIssuer,
   TokenSubject,
 } from '../../../application/ports/token-issuer.js';
-import type { SessionRepository } from '../../../application/ports/session.repository.js';
+import type {
+  SessionRecord,
+  SessionRepository,
+} from '../../../application/ports/session.repository.js';
 import { AllowWithoutTwoFactor } from '../decorators/allow-without-two-factor.decorator.js';
 import { AccessTokenGuard } from './access-token.guard.js';
+
+function record(overrides: Partial<SessionRecord> = {}): SessionRecord {
+  return {
+    session: {
+      id: 'session',
+      userId: 'user',
+      authVersion: 0,
+      refreshTokenHash: 'hash',
+      createdAt: new Date(),
+      lastUsedAt: new Date(),
+      expiresAt: new Date(Date.now() + 60000),
+      revokedAt: null,
+    },
+    account: {
+      status: 'ACTIVE',
+      deletedAt: null,
+      authVersion: 0,
+      role: 'CUSTOMER',
+    },
+    twoFactorEnabled: false,
+    ...overrides,
+  };
+}
 
 class ShopRoutes {}
 @AllowWithoutTwoFactor()
@@ -21,13 +47,11 @@ function setup(
 ) {
   const verifyAccessToken =
     vi.fn<(token: string) => Promise<TokenSubject | null>>();
-  const findActive = vi.fn<SessionRepository['findActive']>();
+  const find = vi.fn<SessionRepository['find']>();
   const sessions: SessionRepository = {
-    findActive,
-    createIfActive: vi.fn(),
-    rotateRefreshToken: vi.fn(),
+    find,
+    transaction: vi.fn(),
     revoke: vi.fn(),
-    revokeAll: vi.fn(),
     listActive: vi.fn(),
   };
   const issuer: TokenIssuer = {
@@ -59,7 +83,7 @@ function setup(
     context,
     request,
     verifyAccessToken,
-    findActive,
+    find,
   };
 }
 
@@ -95,37 +119,25 @@ describe('AccessTokenGuard', () => {
   });
 
   it('sets the authenticated subject from a verified token', async () => {
-    const { guard, context, request, verifyAccessToken, findActive } =
+    const { guard, context, request, verifyAccessToken, find } =
       setup('bearer valid-token');
     verifyAccessToken.mockResolvedValue({
       userId: 'authenticated-user',
       sessionId: 'current-session',
     });
-    findActive.mockResolvedValue({
-      role: 'ADMIN',
-      twoFactorEnabled: true,
-      session: {
-        id: 'current-session',
-        userId: 'authenticated-user',
-        authVersion: 0,
-        refreshTokenHash: 'hash',
-        createdAt: new Date(),
-        lastUsedAt: new Date(),
-        expiresAt: new Date(Date.now() + 60000),
-        revokedAt: null,
-      },
-    });
+    find.mockResolvedValue(
+      record({
+        account: { ...record().account, role: 'ADMIN' },
+        twoFactorEnabled: true,
+      }),
+    );
 
     await expect(guard.canActivate(context)).resolves.toBe(true);
     expect(request.userId).toBe('authenticated-user');
     expect(request.sessionId).toBe('current-session');
     expect(request.role).toBe('ADMIN');
     expect(verifyAccessToken).toHaveBeenCalledWith('valid-token');
-    expect(findActive).toHaveBeenCalledWith(
-      'current-session',
-      'authenticated-user',
-      expect.any(Date),
-    );
+    expect(find).toHaveBeenCalledWith('current-session', 'authenticated-user');
   });
 
   it.each([
@@ -135,25 +147,14 @@ describe('AccessTokenGuard', () => {
     ['an admin without it where it is optional', 'ADMIN', false, { adminTwoFactorRequired: false }, true],
     ['a customer', 'CUSTOMER', false, {}, true],
   ] as const)('decides on %s', async (_who, role, twoFactorEnabled, options, allowed) => {
-    const { guard, context, request, verifyAccessToken, findActive } = setup(
+    const { guard, context, request, verifyAccessToken, find } = setup(
       'Bearer valid-token',
       options,
     );
     verifyAccessToken.mockResolvedValue({ userId: 'user', sessionId: 'session' });
-    findActive.mockResolvedValue({
-      role,
-      twoFactorEnabled,
-      session: {
-        id: 'session',
-        userId: 'user',
-        authVersion: 0,
-        refreshTokenHash: 'hash',
-        createdAt: new Date(),
-        lastUsedAt: new Date(),
-        expiresAt: new Date(Date.now() + 60000),
-        revokedAt: null,
-      },
-    });
+    find.mockResolvedValue(
+      record({ account: { ...record().account, role }, twoFactorEnabled }),
+    );
     if (allowed) {
       await expect(guard.canActivate(context)).resolves.toBe(true);
       expect(request.role).toBe(role);
@@ -168,14 +169,20 @@ describe('AccessTokenGuard', () => {
     expect(request.role).toBeUndefined();
   });
 
-  it('rejects valid JWTs when the live session or account is invalid', async () => {
-    const { guard, context, request, verifyAccessToken, findActive } =
+  it.each([
+    ['the session is gone', null],
+    ['the session was revoked', { session: { ...record().session, revokedAt: new Date() } }],
+    ['the session expired', { session: { ...record().session, expiresAt: new Date(0) } }],
+    ['the account was locked', { account: { ...record().account, status: 'LOCKED' as const } }],
+    ['the credentials changed', { account: { ...record().account, authVersion: 1 } }],
+  ])('rejects valid JWTs when %s', async (_reason, overrides) => {
+    const { guard, context, request, verifyAccessToken, find } =
       setup('Bearer valid-token');
     verifyAccessToken.mockResolvedValue({
       userId: 'user',
-      sessionId: 'revoked-session',
+      sessionId: 'session',
     });
-    findActive.mockResolvedValue(null);
+    find.mockResolvedValue(overrides && record(overrides));
     await expect(guard.canActivate(context)).rejects.toBeInstanceOf(
       UnauthorizedException,
     );

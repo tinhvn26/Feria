@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it, vi } from 'vitest';
+import { fakeUserStore } from '../../../../../test/support/fake-user-store.js';
+import type { TwoFactor } from '../../domain/entities/two-factor.js';
 import type { User } from '../../domain/entities/user.js';
 import {
   IncorrectPasswordError,
@@ -17,9 +19,10 @@ import { toBase32, totpCode } from '../../domain/policies/totp.policy.js';
 import type { LoginAttemptLimiter } from '../ports/login-attempt-limiter.js';
 import type { PasswordHasher } from '../ports/password-hasher.js';
 import type {
-  TwoFactor,
   TwoFactorRepository,
+  TwoFactorStore,
 } from '../ports/two-factor.repository.js';
+import type { UserLock } from '../ports/user.repository.js';
 import { TwoFactorService } from './two-factor.service.js';
 
 const now = new Date('2026-12-26T00:00:00Z');
@@ -42,10 +45,7 @@ function setup(stored: TwoFactor | null, role: User['role'] = 'ADMIN') {
     updatedAt: now,
     deletedAt: null,
   };
-  const users = {
-    findById: vi.fn(async (): Promise<User | null> => user),
-    findByEmail: vi.fn(async (): Promise<User | null> => user),
-  };
+  const users = fakeUserStore(user);
   const passwords = {
     hash: vi.fn(),
     verify: vi.fn<PasswordHasher['verify']>().mockResolvedValue(true),
@@ -54,13 +54,20 @@ function setup(stored: TwoFactor | null, role: User['role'] = 'ADMIN') {
     hit: vi.fn<LoginAttemptLimiter['hit']>().mockResolvedValue(0),
     clear: vi.fn<LoginAttemptLimiter['clear']>().mockResolvedValue(undefined),
   } satisfies LoginAttemptLimiter;
+  let current = stored;
+  const store = {
+    ...users,
+    find: vi.fn<TwoFactorStore['find']>(async () => current),
+    saveTwoFactor: vi.fn<TwoFactorStore['saveTwoFactor']>(async (next) => {
+      current = next;
+    }),
+  } satisfies TwoFactorStore;
+  const transaction = vi.fn(<T>(_lock: UserLock, work: (store: TwoFactorStore) => Promise<T>) => work(store));
   const repository = {
-    find: vi.fn<TwoFactorRepository['find']>().mockResolvedValue(stored),
-    savePending: vi.fn<TwoFactorRepository['savePending']>().mockResolvedValue(true),
-    enable: vi.fn<TwoFactorRepository['enable']>().mockResolvedValue(true),
-    useStep: vi.fn<TwoFactorRepository['useStep']>().mockResolvedValue(true),
-    useRecoveryCode: vi.fn<TwoFactorRepository['useRecoveryCode']>().mockResolvedValue(true),
+    find: vi.fn<TwoFactorRepository['find']>(async () => current),
     remove: vi.fn<TwoFactorRepository['remove']>().mockResolvedValue(true),
+    // vi.fn() loses the type parameter of a generic function.
+    transaction: transaction as typeof transaction & TwoFactorRepository['transaction'],
   } satisfies TwoFactorRepository;
   const cipher = {
     seal: vi.fn((value: Buffer) => `sealed:${value.toString('hex')}`),
@@ -74,20 +81,23 @@ function setup(stored: TwoFactor | null, role: User['role'] = 'ADMIN') {
     passwords,
     attempts,
     repository,
+    store,
     cipher,
     service: new TwoFactorService(users, passwords, attempts, repository, cipher, { requiredForAdmins: true }, { now: () => now }),
   };
 }
 
 const sealedSecret = `sealed:${secret.toString('hex')}`;
-const pending: TwoFactor = { sealedSecret, enabledAt: null, recoveryCodesLeft: 0 };
-const enabled: TwoFactor = { sealedSecret, enabledAt: now, recoveryCodesLeft: 10 };
+const recoveryCode = 'K7QM-4TXP-K7QM-4TXP';
+const recoveryHash = sha256('K7QM4TXPK7QM4TXP');
+const pending: TwoFactor = { userId: 'admin', sealedSecret, enabledAt: null, lastUsedStep: 0, recoveryCodeHashes: [] };
+const enabled: TwoFactor = { ...pending, enabledAt: now, lastUsedStep: step - 10, recoveryCodeHashes: [recoveryHash, 'other'] };
 
 describe('TwoFactorService status', () => {
   it.each([
     ['ADMIN', null, { enabled: false, setupRequired: true, recoveryCodesLeft: 0 }],
     ['ADMIN', pending, { enabled: false, setupRequired: true, recoveryCodesLeft: 0 }],
-    ['ADMIN', enabled, { enabled: true, setupRequired: false, recoveryCodesLeft: 10 }],
+    ['ADMIN', enabled, { enabled: true, setupRequired: false, recoveryCodesLeft: 2 }],
     ['CUSTOMER', null, { enabled: false, setupRequired: false, recoveryCodesLeft: 0 }],
   ] as const)('of a %s', async (role, stored, expected) => {
     const { service } = setup(stored, role);
@@ -97,59 +107,80 @@ describe('TwoFactorService status', () => {
 
 describe('TwoFactorService setup', () => {
   it('needs the password, then hands out a fresh secret and stores it sealed', async () => {
-    const { service, repository, passwords } = setup(null);
+    const { service, repository, store, passwords } = setup(null);
     const first = await service.begin('admin', 'password');
     const second = await service.begin('admin', 'password');
     expect(first.secret).toMatch(/^[A-Z2-7]{32}$/);
     expect(second.secret).not.toBe(first.secret);
     expect(first.uri).toContain(`secret=${first.secret}`);
-    const [userId, sealed] = repository.savePending.mock.calls[0];
-    expect(userId).toBe('admin');
-    expect(toBase32(Buffer.from(sealed.slice(7), 'hex'))).toBe(first.secret);
+    expect(repository.transaction.mock.calls[0][0]).toEqual({ userId: 'admin' });
+    const [saved] = store.saveTwoFactor.mock.calls[0];
+    expect(saved).toEqual({ ...pending, sealedSecret: saved.sealedSecret });
+    expect(toBase32(Buffer.from(saved.sealedSecret.slice(7), 'hex'))).toBe(first.secret);
 
     passwords.verify.mockResolvedValue(false);
     await expect(service.begin('admin', 'wrong')).rejects.toBeInstanceOf(IncorrectPasswordError);
-    expect(repository.savePending).toHaveBeenCalledTimes(2);
+    expect(store.saveTwoFactor).toHaveBeenCalledTimes(2);
   });
 
   it('is for administrators', async () => {
     const { service, repository } = setup(null, 'CUSTOMER');
     await expect(service.begin('admin', 'password')).rejects.toBeInstanceOf(TwoFactorNotAvailableError);
-    expect(repository.savePending).not.toHaveBeenCalled();
+    expect(repository.transaction).not.toHaveBeenCalled();
   });
 
   it('never replaces the secret of an account that already uses it', async () => {
-    const { service, repository } = setup(enabled);
-    repository.savePending.mockResolvedValue(false);
+    const { service, store } = setup(enabled);
     await expect(service.begin('admin', 'password')).rejects.toBeInstanceOf(TwoFactorAlreadyEnabledError);
+    expect(store.saveTwoFactor).not.toHaveBeenCalled();
   });
 
   it('turns on with a first code, burns that code and shows ten recovery codes once', async () => {
-    const { service, repository } = setup(pending);
+    const { service, repository, store } = setup(pending);
     const codes = await service.enable('admin', 'session', totpCode(secret, step));
     expect(codes).toHaveLength(10);
     expect(new Set(codes).size).toBe(10);
     for (const code of codes) expect(code).toMatch(/^(?:[2-9A-HJKMNP-Z]{4}-){3}[2-9A-HJKMNP-Z]{4}$/);
-    expect(repository.enable).toHaveBeenCalledWith({
-      userId: 'admin',
-      sessionId: 'session',
-      sealedSecret,
-      step,
+    expect(repository.transaction.mock.calls[0][0]).toEqual({ userId: 'admin' });
+    expect(store.saveTwoFactor).toHaveBeenCalledExactlyOnceWith({
+      ...pending,
+      enabledAt: now,
+      lastUsedStep: step,
       recoveryCodeHashes: codes.map((code) => sha256(code.replaceAll('-', ''))),
-      now,
     });
   });
 
-  it('stays off after a wrong code, without a setup, or when something changed meanwhile', async () => {
-    const { service, repository } = setup(pending);
-    await expect(service.enable('admin', 'session', '000000')).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
-    expect(repository.enable).not.toHaveBeenCalled();
-    repository.enable.mockResolvedValue(false);
+  it('signs out every other session and any sign-in under way when it turns on', async () => {
+    const { service, store, user } = setup(pending);
+    await service.enable('admin', 'session', totpCode(secret, step));
+    expect(store.save).toHaveBeenCalledExactlyOnceWith({ ...user, authVersion: 2, updatedAt: now }, 1);
+    expect(store.retainSession).toHaveBeenCalledExactlyOnceWith({
+      sessionId: 'session',
+      userId: 'admin',
+      expectedAuthVersion: 1,
+      nextAuthVersion: 2,
+      now,
+    });
+    expect(store.revokeCredentials).toHaveBeenCalledExactlyOnceWith('admin', now, 'session');
+  });
+
+  it.each([
+    ['the code is wrong', pending, '000000', InvalidTwoFactorCodeError],
+    ['nothing was set up', null, '000000', TwoFactorNotSetUpError],
+    ['it is already on', enabled, '000000', TwoFactorAlreadyEnabledError],
+  ])('changes nothing when %s', async (_name, stored, code, expected) => {
+    const { service, store } = setup(stored);
+    await expect(service.enable('admin', 'session', code)).rejects.toBeInstanceOf(expected);
+    expect(store.saveTwoFactor).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
+  });
+
+  it.each([null, { status: 'LOCKED' as const }])('stays off when the account is %j', async (change) => {
+    const { service, store, users, user } = setup(pending);
+    users.findById.mockResolvedValue(change && { ...user, ...change });
     await expect(service.enable('admin', 'session', totpCode(secret, step))).rejects.toBeInstanceOf(TwoFactorNotSetUpError);
-    repository.find.mockResolvedValue(null);
-    await expect(service.enable('admin', 'session', '000000')).rejects.toBeInstanceOf(TwoFactorNotSetUpError);
-    repository.find.mockResolvedValue(enabled);
-    await expect(service.enable('admin', 'session', '000000')).rejects.toBeInstanceOf(TwoFactorAlreadyEnabledError);
+    expect(store.saveTwoFactor).not.toHaveBeenCalled();
+    expect(store.save).not.toHaveBeenCalled();
   });
 });
 
@@ -167,20 +198,20 @@ describe('TwoFactorService at sign-in', () => {
   });
 
   it('accepts a code, typed with the space the app shows, only once', async () => {
-    const { service, repository, attempts } = setup(enabled);
+    const { service, repository, store, attempts } = setup(enabled);
     const code = totpCode(secret, step);
     await service.checkSignIn('admin', ` ${code.slice(0, 3)} ${code.slice(3)} `);
-    expect(repository.useStep).toHaveBeenCalledWith('admin', step);
+    expect(repository.transaction.mock.calls[0][0]).toEqual({ userId: 'admin' });
+    expect(store.saveTwoFactor).toHaveBeenCalledExactlyOnceWith({ ...enabled, lastUsedStep: step });
     expect(attempts.clear).toHaveBeenCalledWith('admin:two-factor');
 
     attempts.clear.mockClear();
-    repository.useStep.mockResolvedValue(false);
     await expect(service.checkSignIn('admin', code)).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
     expect(attempts.clear).not.toHaveBeenCalled();
   });
 
   it('stops guessing after five wrong codes an hour', async () => {
-    const { service, attempts, repository } = setup(enabled);
+    const { service, attempts, store } = setup(enabled);
     await expect(service.checkSignIn('admin', '000000')).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
     expect(attempts.hit).toHaveBeenCalledWith('admin:two-factor', 5, 60 * 60_000);
     attempts.hit.mockResolvedValue(1200);
@@ -188,32 +219,40 @@ describe('TwoFactorService at sign-in', () => {
       constructor: TooManyTwoFactorAttemptsError,
       retryAfterSeconds: 1200,
     });
-    expect(repository.useStep).not.toHaveBeenCalled();
+    expect(store.saveTwoFactor).not.toHaveBeenCalled();
   });
 
   it('takes a recovery code in any case and spacing, even while codes are blocked', async () => {
-    const { service, repository, attempts } = setup(enabled);
+    const { service, store, attempts } = setup(enabled);
     attempts.hit.mockResolvedValue(1200);
     await service.checkSignIn('admin', ' k7qm-4txp k7qm-4txp ');
-    expect(repository.useRecoveryCode).toHaveBeenCalledWith('admin', sha256('K7QM4TXPK7QM4TXP'));
-    repository.useRecoveryCode.mockResolvedValue(false);
-    await expect(service.checkSignIn('admin', 'K7QM-4TXP-K7QM-4TXP')).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
+    expect(store.saveTwoFactor).toHaveBeenCalledExactlyOnceWith({ ...enabled, recoveryCodeHashes: ['other'] });
+    await expect(service.checkSignIn('admin', recoveryCode)).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
   });
 
   it('refuses app codes, not recovery codes, when the stored secret cannot be read', async () => {
     const { service } = setup({ ...enabled, sealedSecret: 'unreadable' });
     await expect(service.checkSignIn('admin', totpCode(secret, step))).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
-    await expect(service.checkSignIn('admin', 'K7QM-4TXP-K7QM-4TXP')).resolves.toBeUndefined();
+    await expect(service.checkSignIn('admin', recoveryCode)).resolves.toBeUndefined();
+  });
+});
+
+describe('TwoFactorService when it is turned off during a sign-in', () => {
+  it.each([null, pending])('refuses the code it can no longer check', async (found) => {
+    const { service, store } = setup(enabled);
+    store.find.mockResolvedValue(found);
+    await expect(service.checkSignIn('admin', totpCode(secret, step))).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
+    expect(store.saveTwoFactor).not.toHaveBeenCalled();
   });
 });
 
 describe('TwoFactorService removal', () => {
   it('needs both the password and a code', async () => {
-    const { service, repository, passwords } = setup(enabled);
+    const { service, repository, store, passwords } = setup(enabled);
     await expect(service.disable('admin', 'password', '000000')).rejects.toBeInstanceOf(InvalidTwoFactorCodeError);
     passwords.verify.mockResolvedValue(false);
     await expect(service.disable('admin', 'wrong', totpCode(secret, step))).rejects.toBeInstanceOf(IncorrectPasswordError);
-    expect(repository.useStep).not.toHaveBeenCalled();
+    expect(store.saveTwoFactor).not.toHaveBeenCalled();
     expect(repository.remove).not.toHaveBeenCalled();
     passwords.verify.mockResolvedValue(true);
     await service.disable('admin', 'password', totpCode(secret, step));

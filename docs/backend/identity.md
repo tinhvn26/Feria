@@ -68,6 +68,8 @@ Response `202` của forgot-password và verification-request luôn là `{"messa
 
 ## Đăng ký, đăng nhập, phiên
 
+Luật phiên nằm ở `AuthService` và entity `AuthSession`. `isSessionActive` trả lời "phiên này còn dùng được không" cho cả `AccessTokenGuard` lẫn refresh.
+
 - Email được trim và chuyển chữ thường. Đăng ký công khai luôn tạo `CUSTOMER`/`ACTIVE`, không nhận role/status.
 - Đăng ký xếp sẵn email xác minh. Nếu xếp lỗi, tài khoản vẫn được tạo; gọi verification/request để thử lại. Được đăng nhập trước khi xác minh.
 - Mỗi lần login tạo một phiên với hạn tuyệt đối 7 ngày. Mỗi request kiểm tra cả tài khoản và phiên trong database, ngoài chữ ký JWT. Tài khoản bị khoá/xoá không login được và không dùng được phiên cũ.
@@ -78,7 +80,7 @@ Response `202` của forgot-password và verification-request luôn là `{"messa
 
 ## Xác thực hai lớp
 
-Chỉ dành cho admin, theo chuẩn TOTP (RFC 6238): app như Google Authenticator tạo mã 6 số, đổi mỗi 30 giây.
+Chỉ dành cho admin, theo chuẩn TOTP (RFC 6238): app như Google Authenticator tạo mã 6 số, đổi mỗi 30 giây. Luật nằm ở `TwoFactorService` và entity `TwoFactor`.
 
 - **Bắt buộc:** admin chưa bật thì mọi route trả 403 `TWO_FACTOR_SETUP_REQUIRED`, trừ route công khai và route về tài khoản của chính mình (`/auth/*`, `/user/me*`). `AccessTokenGuard` kiểm tra việc này, không phải `AdminRoleGuard`, vì route của người bán cũng cho admin thao tác trên mọi shop. Route mới mặc định bị chặn; route về tài khoản cá nhân thì gắn `@AllowWithoutTwoFactor()`.
 - **`ADMIN_TWO_FACTOR=optional`** bỏ bắt buộc, chỉ dùng cho bản demo có mật khẩu admin công khai. Để trống là `required`.

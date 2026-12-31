@@ -1,6 +1,7 @@
 .git
 **/node_modules
 **/dist
+apps/api/src/platform/database/generated
 **/.next
 **/var
 **/coverage

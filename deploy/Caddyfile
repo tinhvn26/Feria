@@ -1,0 +1,15 @@
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Product pictures come straight from the API; everything else goes to the web app.
+	@media {
+		method GET HEAD
+		path /media/assets/*
+	}
+	handle @media {
+		reverse_proxy api:3000
+	}
+	handle {
+		reverse_proxy web:3001
+	}
+}

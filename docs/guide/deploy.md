@@ -62,8 +62,12 @@ cd deploy && docker compose up -d --build
 
 [.github/workflows/ci.yml](../../.github/workflows/ci.yml) chạy mỗi lần push lên `main` và mỗi pull request:
 
-- **api:** typecheck, lint, unit test, e2e, build.
-- **web:** khởi động API trên database trống, rồi typecheck, lint, test và build web.
-- **deploy:** build image API, chạy nó bằng `deploy/compose.yaml` như mục "Lần đầu" và ghi thử vào ổ ảnh, nên bắt được lỗi chỉ có trên server (quyền ghi ảnh, thiếu file trong image). Không chạy web và Caddy.
+- **api:** typecheck, lint, build, unit test, e2e.
+- **web:** typecheck, lint, test, rồi khởi động API trên database trống để build web.
+- **deploy:** chạy cả bộ `deploy/compose.yaml` (PostgreSQL, API, web, Caddy) như mục "Lần đầu", ghi thử vào ổ ảnh rồi mở trang chủ qua HTTPS, nên bắt được lỗi chỉ có trên server (quyền ghi ảnh, thiếu file trong image).
+
+Ba job chạy song song. Push tiếp khi CI chưa xong thì lần chạy cũ tự dừng. Job hỏng thì mở tab **Actions** trên GitHub, bấm vào bước màu đỏ để xem log.
 
 CI không deploy. Muốn cập nhật server thì làm theo mục "Cập nhật code" ở trên.
+
+[.github/dependabot.yml](../../.github/dependabot.yml): khi có gói npm dính lỗ hổng, Dependabot tự mở pull request nâng gói đó, và CI kiểm tra pull request như bình thường. Các bản nâng nhỏ gộp chung một pull request, bản nâng lớn tách riêng. Cần bật **Dependabot alerts** và **Dependabot security updates** trong Settings → Advanced Security của repo.

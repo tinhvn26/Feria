@@ -94,10 +94,19 @@ describe('packages/contracts matches the API', () => {
     >();
     expectTypeOf<
       InState<
-        Answer<CatalogReviewController, 'list'>[number],
+        Answer<CatalogReviewController, 'list'>['items'][number],
         contracts.ReviewStatus
       >
     >().toExtend<contracts.CatalogReview>();
+    expectTypeOf<
+      Omit<Answer<CatalogReviewController, 'list'>, 'items'>
+    >().toExtend<Omit<contracts.CatalogReviewPage, 'items'>>();
+    expectTypeOf<Answer<CatalogReviewController, 'audit'>>().toExtend<
+      contracts.CatalogAuditEntry[]
+    >();
+    expectTypeOf<
+      Answer<AdminCatalogController, 'listProducts'>
+    >().toExtend<contracts.AdminProductPage>();
     expectTypeOf<
       Answer<AdminCatalogController, 'getProduct'>
     >().toExtend<contracts.SellerProduct>();
@@ -128,6 +137,9 @@ describe('packages/contracts matches the API', () => {
       Answer<AdminOrdersController, 'list'>
     >().toExtend<contracts.OrderPage>();
     expectTypeOf<Answer<AdminOrdersController, 'get'>>().toExtend<contracts.Order>();
+    expectTypeOf<
+      Answer<AdminOrdersController, 'summary'>
+    >().toExtend<contracts.OrderSummary>();
     expectTypeOf<
       Answer<ReviewsController, 'list'>
     >().toExtend<contracts.ProductReviewPage>();

@@ -80,6 +80,7 @@ export class InMemoryOrders implements OrderUnitOfWork {
           const rows = [...state.orders.values()]
             .filter(
               (o) =>
+                (q.idPrefix === undefined || o.id.startsWith(q.idPrefix)) &&
                 (q.buyerId === undefined || o.buyerId === q.buyerId) &&
                 (q.shopId === undefined || o.shopId === q.shopId) &&
                 (q.status === undefined || o.status === q.status),

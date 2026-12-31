@@ -11,6 +11,7 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
+import { AuthenticatedGuard } from '../../../../identity/contracts/identity.http.js';
 import type { Response } from 'express';
 import { Throttle } from '@nestjs/throttler';
 import { OrderBuyerService } from '../../../application/buyer/order-buyer.service.js';
@@ -23,12 +24,11 @@ import { OrderListQuery } from '../dto/orders/order-list.query.js';
 import { PlaceOrderRequest } from '../dto/orders/place-order.request.js';
 import { ReviewOrderLineRequest } from '../dto/reviews/review-order-line.request.js';
 import { OrdersExceptionFilter } from '../filters/orders-exception.filter.js';
-import { OrdersAuthenticatedGuard } from '../guards/orders-authenticated.guard.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 
 @Controller('orders')
-@UseGuards(OrdersAuthenticatedGuard)
+@UseGuards(AuthenticatedGuard)
 @UseFilters(OrdersExceptionFilter)
 export class OrdersController {
   constructor(

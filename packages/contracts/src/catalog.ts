@@ -151,7 +151,7 @@ export interface SellerProductState {
   lastReview: ReviewOutcome | null;
 }
 
-/** GET /admin/catalog/reviews. */
+/** One item of GET /admin/catalog/reviews. */
 export interface CatalogReview {
   id: string;
   productId: string;
@@ -165,6 +165,20 @@ export interface CatalogReview {
   note: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type CatalogReviewPage = Page<CatalogReview>;
+
+/** GET /admin/catalog/products: products of every shop, in every status. */
+export type AdminProductPage = Page<SellerProduct>;
+
+/** GET /admin/catalog/products/:id/audit. */
+export interface CatalogAuditEntry {
+  id: string;
+  /** null once the account is gone. */
+  actorId: string | null;
+  action: string;
+  createdAt: string;
 }
 
 export interface AdminCategory {

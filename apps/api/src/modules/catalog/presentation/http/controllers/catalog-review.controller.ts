@@ -22,17 +22,25 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+import {
+  AdminRoleGuard,
+  AuthenticatedGuard,
+} from '../../../../identity/contracts/identity.http.js';
 import type { AuthenticatedRequest } from '../../../../identity/contracts/identity.http.js';
 import { CatalogReviewService } from '../../../application/review/catalog-review.service.js';
 import { ProductVersionRequest } from '../dto/product-version.request.js';
 import { CatalogExceptionFilter } from '../filters/catalog-exception.filter.js';
-import { CatalogAdminGuard } from '../guards/catalog-admin.guard.js';
 import { catalogActor } from '../catalog-actor.js';
 class ReviewQuery {
   @IsIn(REVIEW_STATUSES, {
     message: '$property phải là một trong các giá trị: $constraint1',
   })
   status: ReviewStatus = 'PENDING';
+  @Type(() => Number)
+  @IsInt({ message: '$property phải là số nguyên' })
+  @Min(1, { message: '$property phải lớn hơn hoặc bằng $constraint1' })
+  @Max(2147483647, { message: '$property phải nhỏ hơn hoặc bằng $constraint1' })
+  page = 1;
   @Type(() => Number)
   @IsInt({ message: '$property phải là số nguyên' })
   @Min(1, { message: '$property phải lớn hơn hoặc bằng $constraint1' })
@@ -55,7 +63,7 @@ class ReviewDecisionRequest extends ProductVersionRequest {
   note?: string;
 }
 @Controller('admin/catalog')
-@UseGuards(CatalogAdminGuard)
+@UseGuards(AuthenticatedGuard, AdminRoleGuard)
 @UseFilters(CatalogExceptionFilter)
 export class CatalogReviewController {
   constructor(private readonly reviews: CatalogReviewService) {}
@@ -63,7 +71,12 @@ export class CatalogReviewController {
     @Query() query: ReviewQuery,
     @Req() request: AuthenticatedRequest,
   ) {
-    return this.reviews.list(query.status, query.limit, catalogActor(request));
+    return this.reviews.list(
+      query.status,
+      query.page,
+      query.limit,
+      catalogActor(request),
+    );
   }
   @Post('reviews/:id/approve') @HttpCode(200) approve(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,

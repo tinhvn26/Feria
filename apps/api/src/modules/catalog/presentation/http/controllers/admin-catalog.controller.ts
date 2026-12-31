@@ -23,12 +23,15 @@ import { UpdateProductRequest } from '../dto/products/update-product.request.js'
 import { AddVariantRequest } from '../dto/variants/add-variant.request.js';
 import { UpdateVariantRequest } from '../dto/variants/update-variant.request.js';
 import { CatalogExceptionFilter } from '../filters/catalog-exception.filter.js';
-import { CatalogAdminGuard } from '../guards/catalog-admin.guard.js';
+import {
+  AdminRoleGuard,
+  AuthenticatedGuard,
+} from '../../../../identity/contracts/identity.http.js';
 import type { AuthenticatedRequest } from '../../../../identity/contracts/identity.http.js';
 import { catalogContext } from '../catalog-actor.js';
 
 @Controller('admin/catalog')
-@UseGuards(CatalogAdminGuard)
+@UseGuards(AuthenticatedGuard, AdminRoleGuard)
 @UseFilters(CatalogExceptionFilter)
 export class AdminCatalogController {
   constructor(private readonly catalog: CatalogAdminService) {}

@@ -11,7 +11,6 @@ import { MEDIA_ASSETS } from './contracts/media.api.js';
 import { LocalMediaStorage } from './infrastructure/storage/local-media.storage.js';
 import { PrismaMediaRepository } from './infrastructure/persistence/prisma-media.repository.js';
 import { SharpImageProcessor } from './infrastructure/image/sharp-image.processor.js';
-import { MediaAuthenticatedGuard } from './presentation/http/guards/media-authenticated.guard.js';
 import { MediaExceptionFilter } from './presentation/http/filters/media-exception.filter.js';
 import {
   MediaController,
@@ -58,7 +57,6 @@ function mediaBaseUrl(): string {
         ),
     },
     { provide: MEDIA_ASSETS, useExisting: MediaService },
-    MediaAuthenticatedGuard,
     MediaExceptionFilter,
   ],
   exports: [MEDIA_ASSETS],

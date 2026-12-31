@@ -49,6 +49,22 @@ export interface Order {
 
 export type OrderPage = Page<Order>;
 
+export const MAX_SUMMARY_DAYS = 90;
+
+/** GET /admin/orders/summary. */
+export interface OrderSummary {
+  /** One entry per calendar day in Vietnam, oldest first, today last. */
+  days: {
+    date: string;
+    placed: number;
+    delivered: number;
+    /** Money of the orders delivered that day. */
+    revenueAmount: number;
+  }[];
+  /** Every order ever placed, by its status now. */
+  byStatus: Record<OrderStatus, number>;
+}
+
 /** POST /orders: one order per shop. */
 export interface PlacedOrders {
   checkoutId: string;

@@ -28,6 +28,7 @@ import {
 import {
   CatalogConflictError,
   CatalogNotFoundError,
+  CatalogValidationError,
   CatalogVersionConflictError,
 } from '../../domain/errors/catalog.errors.js';
 import { PrismaCatalogWorkflowRepository } from './prisma-catalog-workflow.repository.js';
@@ -270,6 +271,28 @@ describe('Catalog workflow transaction boundaries', () => {
       await second.$disconnect();
     }
   }, 15_000);
+
+  it('pages the review list and tells the total', async () => {
+    const submitted: string[] = [];
+    for (const name of ['first', 'second', 'third']) {
+      const { id, version } = await product(name);
+      await revisions.submit(id, version, undefined, seller);
+      submitted.push(id);
+    }
+    const one = await reviews.list('PENDING', 1, 2, admin.actor);
+    const two = await reviews.list('PENDING', 2, 2, admin.actor);
+    expect(one).toMatchObject({ total: 3, page: 1, limit: 2, pages: 2 });
+    expect(
+      [...one.items, ...two.items].map((review) => review.productId).sort(),
+    ).toEqual(submitted.sort());
+    expect(await reviews.list('REJECTED', 1, 2, admin.actor)).toMatchObject({
+      items: [],
+      total: 0,
+    });
+    await expect(
+      reviews.list('PENDING', 0, 2, admin.actor),
+    ).rejects.toBeInstanceOf(CatalogValidationError);
+  });
 
   it('reports the open proposal and the latest decision of each product', async () => {
     const live = await product('rejected-then-edited', true);

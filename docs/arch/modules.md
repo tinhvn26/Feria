@@ -36,7 +36,7 @@ Module khác chỉ được gọi qua thư mục `contracts/`.
 
 | Contract | Module cung cấp | Dùng để |
 |---|---|---|
-| `identity.http.ts` | Identity | `AccessTokenGuard`, `AdminRoleGuard`, `AuthenticatedRequest`, `CurrentUserId` |
+| `identity.http.ts` | Identity | `AuthenticatedGuard`, `AdminRoleGuard`, `AuthenticatedRequest`, `CurrentUserId`, `AccessTokenGuard` |
 | `identity.roles.ts` | Identity | `USER_ROLES`, `UserRole`, `isUserRole`: danh sách role duy nhất, không viết tay ở module khác |
 | `identity.persistence.ts` | Identity | `findActiveAccount`, `lockAccount`, `activeAccountWhere`, `activeAccountIdsSql`: kiểm tra tài khoản trong transaction của module khác |
 | `shops.persistence.ts` | Shops | `findShopState`, `sellableShopWhere`, `sellableShopIdsSql`, `findShopNames`: kiểm tra shop trong transaction, lọc shop còn bán, đọc tên shop |

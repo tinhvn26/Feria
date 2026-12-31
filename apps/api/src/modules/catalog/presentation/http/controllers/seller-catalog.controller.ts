@@ -12,6 +12,7 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
+import { AuthenticatedGuard } from '../../../../identity/contracts/identity.http.js';
 import { IsInt, Max, Min, ValidateIf } from 'class-validator';
 import type { AuthenticatedRequest } from '../../../../identity/contracts/identity.http.js';
 import { CatalogSellerService } from '../../../application/seller/catalog-seller.service.js';
@@ -22,7 +23,6 @@ import { UpdateProductRequest } from '../dto/products/update-product.request.js'
 import { AddVariantRequest } from '../dto/variants/add-variant.request.js';
 import { UpdateVariantRequest } from '../dto/variants/update-variant.request.js';
 import { CatalogExceptionFilter } from '../filters/catalog-exception.filter.js';
-import { CatalogSellerGuard } from '../guards/catalog-seller.guard.js';
 import { catalogActor } from '../catalog-actor.js';
 
 class SellerDetailsRequest extends UpdateProductRequest {
@@ -56,7 +56,7 @@ class SellerVersionRequest extends ProductVersionRequest {
 const uuid = () => new ParseUUIDPipe({ version: '4' });
 
 @Controller('seller/shops/:shopId/catalog/products')
-@UseGuards(CatalogSellerGuard)
+@UseGuards(AuthenticatedGuard)
 @UseFilters(CatalogExceptionFilter)
 export class SellerCatalogController {
   constructor(private readonly catalog: CatalogSellerService) {}

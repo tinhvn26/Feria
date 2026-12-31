@@ -88,14 +88,21 @@ Xử lý mọi order, gồm order platform và order của shop đang bị khoá
 
 | Method | Path | Body / query | Kết quả |
 |---|---|---|---|
-| GET | /admin/orders | status?, shopId?, buyerId?, page?, limit? | 200 trang |
+| GET | /admin/orders | status?, shopId?, buyerId?, code?, page?, limit? | 200 trang |
+| GET | /admin/orders/summary | days? (1–90, mặc định 30) | 200 số liệu tổng quan |
 | GET | /admin/orders/:id | | 200 order |
 | POST | /admin/orders/:id/confirm | version | 200 order |
 | POST | /admin/orders/:id/ship | version | 200 order |
 | POST | /admin/orders/:id/deliver | version | 200 order |
 | POST | /admin/orders/:id/cancel | version, reason | 200 order |
 
-`shopId` ở danh sách admin là UUID v4 hoặc `platform` (chỉ order không thuộc shop). Danh sách sắp xếp mới nhất trước.
+`shopId` ở danh sách admin là UUID v4 hoặc `platform` (chỉ order không thuộc shop). `code` là mã đơn người dùng nhìn thấy: 8 ký tự đầu của id. Danh sách sắp xếp mới nhất trước.
+
+`summary` trả `{days: [{date, placed, delivered, revenueAmount}], byStatus}`:
+
+- `days` có đủ mọi ngày trong khoảng, kể cả ngày không có đơn, và kết thúc ở hôm nay. Ngày tính theo giờ Việt Nam.
+- `placed` đếm đơn theo ngày đặt, kể cả đơn bị huỷ sau đó. `delivered` và `revenueAmount` (tiền hàng) tính theo ngày giao xong.
+- `byStatus` đếm mọi đơn từ trước tới nay, không theo `days`.
 
 ### Giới hạn input
 

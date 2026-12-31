@@ -42,7 +42,7 @@ Mới vào thì nên bắt đầu từ Shops: module nhỏ nhất mà có đủ 
 2. Viết quy tắc trong `domain/` (entity, policy, lỗi có `code`). Cần database, mail hay clock thì khai báo port trong `application/ports/`.
 3. Viết service trong `application/`: class thường, không có `@Injectable`.
 4. Viết adapter trong `infrastructure/`. Repository chỉ map và lưu theo compare-and-set `updateMany where {id, version}`; quy tắc nghiệp vụ không nằm ở đây.
-5. Viết DTO (class-validator, message tiếng Việt, mỗi class một file trong `dto/`), controller, guard và filter trong `presentation/http/`. Response chỉ chứa các field được phép lộ ra.
+5. Viết DTO (class-validator, message tiếng Việt, mỗi class một file trong `dto/`), controller và filter trong `presentation/http/`. Route cần đăng nhập thì gắn `@UseGuards(AuthenticatedGuard)` của Identity, route admin thì `@UseGuards(AuthenticatedGuard, AdminRoleGuard)`; đừng viết guard riêng. Response chỉ chứa các field được phép lộ ra.
 6. Nối bằng `useFactory` trong module. Module khác cần dùng thì thêm interface và token vào `contracts/`, cung cấp bằng `useExisting` và thêm vào `exports`.
 7. Đổi schema thì viết migration ([database.md](./database.md#đổi-database)). Thêm test và cập nhật tài liệu.
 

@@ -32,9 +32,18 @@ export interface CatalogWorkflowTransaction extends ProductStore {
   recordAudit(context: CatalogMutationContext, before: unknown, after: CatalogRevision): Promise<void>;
 }
 
+export interface CatalogAuditRecord {
+  id: string;
+  actorId: string | null;
+  action: string;
+  before: unknown;
+  after: unknown;
+  createdAt: Date;
+}
+
 export interface CatalogWorkflowRepository extends CatalogTransactions<CatalogWorkflowTransaction> {
   load(productId: string, shopId: string): Promise<SellerProductState | null>;
   reviewStatuses(productIds: readonly string[]): Promise<Map<string, CatalogReviewStatus>>;
-  listReviews(status: 'PENDING' | 'APPROVED' | 'REJECTED', limit: number): Promise<CatalogRevision[]>;
-  audit(entityId: string, limit: number): Promise<unknown[]>;
+  listReviews(status: 'PENDING' | 'APPROVED' | 'REJECTED', page: number, limit: number): Promise<{ items: CatalogRevision[]; total: number }>;
+  audit(entityId: string, limit: number): Promise<CatalogAuditRecord[]>;
 }

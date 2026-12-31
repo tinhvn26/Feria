@@ -10,6 +10,7 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
+import { AuthenticatedGuard } from '../../../../identity/contracts/identity.http.js';
 import { OrderFulfilmentService } from '../../../application/fulfilment/order-fulfilment.service.js';
 import type { OrderActor } from '../../../application/ports/order-unit-of-work.js';
 import { CurrentOrderActor } from '../decorators/order-actor.decorator.js';
@@ -17,13 +18,12 @@ import { OrderListQuery } from '../dto/orders/order-list.query.js';
 import { OrderVersionRequest } from '../dto/orders/order-version.request.js';
 import { SellerCancelRequest } from '../dto/orders/seller-cancel.request.js';
 import { OrdersExceptionFilter } from '../filters/orders-exception.filter.js';
-import { OrdersAuthenticatedGuard } from '../guards/orders-authenticated.guard.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 const shop = (shopId: string) => ({ kind: 'shop', shopId }) as const;
 
 @Controller('seller/shops/:shopId/orders')
-@UseGuards(OrdersAuthenticatedGuard)
+@UseGuards(AuthenticatedGuard)
 @UseFilters(OrdersExceptionFilter)
 export class SellerOrdersController {
   constructor(private readonly orders: OrderFulfilmentService) {}

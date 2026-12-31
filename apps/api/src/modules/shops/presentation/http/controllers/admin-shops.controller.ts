@@ -9,17 +9,19 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
-import { AdminRoleGuard } from '../../../../identity/contracts/identity.http.js';
+import {
+  AdminRoleGuard,
+  AuthenticatedGuard,
+} from '../../../../identity/contracts/identity.http.js';
 import { ShopsService } from '../../../application/shops.service.js';
 import type { ShopActor } from '../../../contracts/shops.api.js';
 import { CurrentShopActor } from '../decorators/shop-actor.decorator.js';
 import { ListShopsRequest } from '../dto/list-shops.request.js';
 import { UpdateShopStatusRequest } from '../dto/update-shop-status.request.js';
 import { ShopsExceptionFilter } from '../filters/shops-exception.filter.js';
-import { ShopsAuthenticatedGuard } from '../guards/shops-authenticated.guard.js';
 
 @Controller('admin/shops')
-@UseGuards(ShopsAuthenticatedGuard, AdminRoleGuard)
+@UseGuards(AuthenticatedGuard, AdminRoleGuard)
 @UseFilters(ShopsExceptionFilter)
 export class AdminShopsController {
   constructor(private readonly shops: ShopsService) {}

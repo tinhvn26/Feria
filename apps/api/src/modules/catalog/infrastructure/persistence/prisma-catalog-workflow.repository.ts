@@ -85,14 +85,19 @@ export class PrismaCatalogWorkflowRepository implements CatalogWorkflowRepositor
 
   async listReviews(
     status: 'PENDING' | 'APPROVED' | 'REJECTED',
+    page: number,
     limit: number,
   ) {
-    const rows = await this.prisma.catalogReview.findMany({
-      where: { status },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      take: limit,
-    });
-    return rows.map(toRevision);
+    const [rows, total] = await Promise.all([
+      this.prisma.catalogReview.findMany({
+        where: { status },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.catalogReview.count({ where: { status } }),
+    ]);
+    return { items: rows.map(toRevision), total };
   }
 
   audit(entityId: string, limit: number) {

@@ -180,6 +180,7 @@ describe('Prisma order adapters', () => {
     expect(await ids({ status: 'CONFIRMED', page: 1, limit: 10 })).toEqual([
       'o-3',
     ]);
+    expect(await ids({ idPrefix: 'o-2', page: 1, limit: 10 })).toEqual(['o-2']);
     const second = await store.list({ page: 2, limit: 2 });
     expect(second.total).toBe(3);
     expect(second.items.map((o) => o.id)).toEqual(['o-1']);

@@ -5,7 +5,6 @@ import { AdminInventoryController } from './presentation/http/controllers/admin-
 import { InventoryAvailabilityController } from './presentation/http/controllers/inventory-availability.controller.js';
 import { SellerInventoryController } from './presentation/http/controllers/seller-inventory.controller.js';
 import { InventoryExceptionFilter } from './presentation/http/filters/inventory-exception.filter.js';
-import { InventoryAuthenticatedGuard } from './presentation/http/guards/inventory-authenticated.guard.js';
 
 @Module({
   imports: [InventoryModule, IdentityModule],
@@ -14,6 +13,6 @@ import { InventoryAuthenticatedGuard } from './presentation/http/guards/inventor
     AdminInventoryController,
     InventoryAvailabilityController,
   ],
-  providers: [InventoryAuthenticatedGuard, InventoryExceptionFilter],
+  providers: [InventoryExceptionFilter],
 })
 export class InventoryHttpModule {}

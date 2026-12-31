@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import { InventoryOverviewSkeleton } from "@/features/admin/components/inventory-overview";
 import { VariantMovements } from "@/features/admin/components/variant-movements";
-import { UUID } from "@/features/admin/inventory";
+import { UUID } from "@/shared/lib/uuid";
 
 export const metadata: Metadata = { title: "Lịch sử nhập xuất" };
 

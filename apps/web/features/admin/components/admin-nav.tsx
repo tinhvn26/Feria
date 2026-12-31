@@ -1,40 +1,59 @@
 "use client";
 
+import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { Boxes, ClipboardCheck, LayoutDashboard, Package, Receipt, Store, Tags, Users, Warehouse } from "lucide-react";
 
-const sections = [
-  { href: "/admin/reviews", label: "Duyệt sản phẩm" },
-  { href: "/admin/orders", label: "Đơn hàng" },
-  { href: "/admin/categories", label: "Danh mục" },
-  { href: "/admin/brands", label: "Thương hiệu" },
-  { href: "/admin/shops", label: "Shop" },
-  { href: "/admin/inventory", label: "Tồn kho" },
-  { href: "/admin/users", label: "Người dùng" },
+const groups = [
+  { title: null, links: [{ href: "/admin", label: "Tổng quan", icon: LayoutDashboard }] },
+  {
+    title: "Hàng hoá",
+    links: [
+      { href: "/admin/reviews", label: "Duyệt sản phẩm", icon: ClipboardCheck },
+      { href: "/admin/products", label: "Sản phẩm", icon: Package },
+      { href: "/admin/inventory", label: "Tồn kho", icon: Warehouse },
+      { href: "/admin/categories", label: "Danh mục", icon: Boxes },
+      { href: "/admin/brands", label: "Thương hiệu", icon: Tags },
+    ],
+  },
+  { title: "Bán hàng", links: [{ href: "/admin/orders", label: "Đơn hàng", icon: Receipt }] },
+  {
+    title: "Người dùng",
+    links: [
+      { href: "/admin/shops", label: "Shop", icon: Store },
+      { href: "/admin/users", label: "Tài khoản", icon: Users },
+    ],
+  },
 ] as const;
 
-export function AdminNav() {
+export function AdminNav({ pendingReviews }: { pendingReviews: ReactNode }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Quản trị" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-      <ul className="flex gap-2 md:flex-col md:gap-1">
-        {sections.map((section) => {
-          const active = pathname.startsWith(section.href);
-          return (
-            <li key={section.href} className="shrink-0">
-              <Link
-                href={section.href}
-                aria-current={active ? "page" : undefined}
-                className={`block rounded-md px-3 py-2.5 text-sm font-medium whitespace-nowrap ${
-                  active ? "bg-brand-soft text-brand" : "bg-white text-zinc-700 hover:text-brand md:bg-transparent"
-                }`}
-              >
-                {section.label}
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+    <nav aria-label="Quản trị" className="space-y-5">
+      {groups.map((group) => (
+        <div key={group.title ?? "home"}>
+          {group.title && <p className="mb-1 px-3 text-xs font-medium text-zinc-500">{group.title}</p>}
+          <ul className="space-y-0.5">
+            {group.links.map(({ href, label, icon: Icon }) => {
+              const active = href === "/admin" ? pathname === href : pathname.startsWith(href);
+              return (
+                <li key={href}>
+                  <Link
+                    href={href}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex min-h-10 items-center gap-3 rounded-md px-3 text-sm font-medium ${active ? "bg-brand-soft text-brand" : "text-zinc-700 hover:bg-zinc-100"}`}
+                  >
+                    <Icon aria-hidden className="size-5 shrink-0" strokeWidth={1.75} />
+                    <span className="flex-1">{label}</span>
+                    {href === "/admin/reviews" && pendingReviews}
+                  </Link>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ))}
     </nav>
   );
 }

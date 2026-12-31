@@ -10,7 +10,10 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
-import { AdminRoleGuard } from '../../../../identity/contracts/identity.http.js';
+import {
+  AdminRoleGuard,
+  AuthenticatedGuard,
+} from '../../../../identity/contracts/identity.http.js';
 import type { ShopActor } from '../../../../shops/contracts/shops.api.js';
 import { InventoryOverviewService } from '../../../application/overview/inventory-overview.service.js';
 import { InventoryStockService } from '../../../application/stock/inventory-stock.service.js';
@@ -24,13 +27,12 @@ import { TransferStockRequest } from '../dto/stock/transfer-stock.request.js';
 import { CreateWarehouseRequest } from '../dto/warehouses/create-warehouse.request.js';
 import { UpdateWarehouseRequest } from '../dto/warehouses/update-warehouse.request.js';
 import { InventoryExceptionFilter } from '../filters/inventory-exception.filter.js';
-import { InventoryAuthenticatedGuard } from '../guards/inventory-authenticated.guard.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 const platform = { shopId: null };
 
 @Controller('admin/inventory')
-@UseGuards(InventoryAuthenticatedGuard, AdminRoleGuard)
+@UseGuards(AuthenticatedGuard, AdminRoleGuard)
 @UseFilters(InventoryExceptionFilter)
 export class AdminInventoryController {
   constructor(
@@ -39,7 +41,6 @@ export class AdminInventoryController {
     private readonly overviewService: InventoryOverviewService,
   ) {}
 
-  /** Every shop's sellable variants, lowest available first. Not the platform warehouses below. */
   @Get('overview')
   overview(
     @Query() query: OverviewQuery,

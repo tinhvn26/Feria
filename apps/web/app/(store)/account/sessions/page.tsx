@@ -4,15 +4,10 @@ import { SubmitButton } from "@/shared/ui/form";
 import { logoutEverywhere, revokeSession } from "@/features/account/actions";
 import { listMySessions } from "@/features/account/api";
 import { errorMessage } from "@/shared/api/errors";
+import { formatDateTime } from "@/shared/lib/date";
 import { requireMe } from "@/shared/session/session";
 
 export const metadata: Metadata = { title: "Thiết bị đăng nhập" };
-
-const formatTime = new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: "Asia/Ho_Chi_Minh",
-});
 
 export default async function SessionsPage() {
   await requireMe("/account/sessions");
@@ -28,13 +23,13 @@ export default async function SessionsPage() {
               <li key={session.id} className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
                 <div className="space-y-1 text-sm">
                   <p className="font-medium">
-                    Phiên đăng nhập lúc {formatTime.format(new Date(session.createdAt))}
+                    Phiên đăng nhập lúc {formatDateTime(session.createdAt)}
                     {session.current && (
                       <span className="ml-2 rounded bg-brand-soft px-2 py-0.5 text-xs font-semibold text-brand">Thiết bị này</span>
                     )}
                   </p>
-                  <p className="text-zinc-600">Hoạt động gần nhất: {formatTime.format(new Date(session.lastUsedAt))}</p>
-                  <p className="text-zinc-600">Hết hạn: {formatTime.format(new Date(session.expiresAt))}</p>
+                  <p className="text-zinc-600">Hoạt động gần nhất: {formatDateTime(session.lastUsedAt)}</p>
+                  <p className="text-zinc-600">Hết hạn: {formatDateTime(session.expiresAt)}</p>
                 </div>
                 <form action={revokeSession}>
                   <input type="hidden" name="sessionId" value={session.id} />

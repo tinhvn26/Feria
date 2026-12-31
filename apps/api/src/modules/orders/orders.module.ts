@@ -17,13 +17,16 @@ import { OrderFulfilmentService } from './application/fulfilment/order-fulfilmen
 import { ORDER_UNIT_OF_WORK } from './application/ports/order-unit-of-work.js';
 import { OrderReviewService } from './application/reviews/order-review.service.js';
 import type { OrderUnitOfWork } from './application/ports/order-unit-of-work.js';
+import { ORDER_SUMMARY } from './application/ports/order-summary.reader.js';
+import type { OrderSummaryReader } from './application/ports/order-summary.reader.js';
+import { OrderSummaryService } from './application/summary/order-summary.service.js';
+import { PrismaOrderSummaryReader } from './infrastructure/persistence/prisma-order-summary.reader.js';
 import { PrismaOrderUnitOfWork } from './infrastructure/persistence/prisma-order-unit-of-work.js';
 import { AdminOrdersController } from './presentation/http/controllers/admin-orders.controller.js';
 import { OrdersController } from './presentation/http/controllers/orders.controller.js';
 import { ReviewsController } from './presentation/http/controllers/reviews.controller.js';
 import { SellerOrdersController } from './presentation/http/controllers/seller-orders.controller.js';
 import { OrdersExceptionFilter } from './presentation/http/filters/orders-exception.filter.js';
-import { OrdersAuthenticatedGuard } from './presentation/http/guards/orders-authenticated.guard.js';
 
 const ids = { next: randomUUID };
 const clock = { now: () => new Date() };
@@ -72,7 +75,13 @@ const clock = { now: () => new Date() };
       useFactory: (unitOfWork: OrderUnitOfWork) =>
         new OrderReviewService(unitOfWork, ids, clock),
     },
-    OrdersAuthenticatedGuard,
+    { provide: ORDER_SUMMARY, useClass: PrismaOrderSummaryReader },
+    {
+      provide: OrderSummaryService,
+      inject: [ORDER_SUMMARY],
+      useFactory: (reader: OrderSummaryReader) =>
+        new OrderSummaryService(reader, clock),
+    },
     OrdersExceptionFilter,
   ],
 })

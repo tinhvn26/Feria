@@ -14,7 +14,6 @@ import { PrismaCatalogRepository } from './infrastructure/persistence/prisma-cat
 import { AdminCatalogController } from './presentation/http/controllers/admin-catalog.controller.js';
 import { CatalogController } from './presentation/http/controllers/catalog.controller.js';
 import { CatalogExceptionFilter } from './presentation/http/filters/catalog-exception.filter.js';
-import { CatalogAdminGuard } from './presentation/http/guards/catalog-admin.guard.js';
 import { CatalogAttributesMiddleware } from './presentation/http/middleware/catalog-attributes.middleware.js';
 import { ShopsModule } from '../shops/shops.module.js';
 import { SHOP_ACCESS } from '../shops/contracts/shops.api.js';
@@ -42,7 +41,6 @@ import { CatalogReviewController } from './presentation/http/controllers/catalog
 import { CatalogQuoteController } from './presentation/http/controllers/catalog-quote.controller.js';
 import { CatalogDiscoveryController } from './presentation/http/controllers/catalog-discovery.controller.js';
 import { AdminCatalogBrandsController } from './presentation/http/controllers/admin-catalog-brands.controller.js';
-import { CatalogSellerGuard } from './presentation/http/guards/catalog-seller.guard.js';
 
 @Module({
   imports: [DatabaseModule, IdentityModule, ShopsModule, MediaModule],
@@ -141,8 +139,6 @@ import { CatalogSellerGuard } from './presentation/http/guards/catalog-seller.gu
           { next: randomUUID },
         ),
     },
-    CatalogAdminGuard,
-    CatalogSellerGuard,
     CatalogExceptionFilter,
   ],
   exports: [

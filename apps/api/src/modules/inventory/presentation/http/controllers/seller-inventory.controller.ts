@@ -10,6 +10,7 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
+import { AuthenticatedGuard } from '../../../../identity/contracts/identity.http.js';
 import type { ShopActor } from '../../../../shops/contracts/shops.api.js';
 import { InventoryStockService } from '../../../application/stock/inventory-stock.service.js';
 import { InventoryWarehouseService } from '../../../application/warehouses/inventory-warehouse.service.js';
@@ -21,12 +22,11 @@ import { TransferStockRequest } from '../dto/stock/transfer-stock.request.js';
 import { CreateWarehouseRequest } from '../dto/warehouses/create-warehouse.request.js';
 import { UpdateWarehouseRequest } from '../dto/warehouses/update-warehouse.request.js';
 import { InventoryExceptionFilter } from '../filters/inventory-exception.filter.js';
-import { InventoryAuthenticatedGuard } from '../guards/inventory-authenticated.guard.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 
 @Controller('seller/shops/:shopId/inventory')
-@UseGuards(InventoryAuthenticatedGuard)
+@UseGuards(AuthenticatedGuard)
 @UseFilters(InventoryExceptionFilter)
 export class SellerInventoryController {
   constructor(

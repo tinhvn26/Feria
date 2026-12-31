@@ -80,7 +80,7 @@ Controller + DTO + Guard -> Service (application) -> Product/Money/policy (domai
 - **Domain** trả lời "điều gì được phép": invariant, Money, policy. Không import NestJS hay Prisma.
 - **Application** điều phối thứ tự các bước: đọc, kiểm tra version, gọi entity, lưu. Port được tách theo nhu cầu của từng nơi dùng; ví dụ `PublicCatalogReader` chỉ có các thao tác đọc.
 - **Infrastructure** biết SQL, unique/FK và transaction.
-- **Presentation** gồm DTO, guard (yêu cầu ADMIN hoặc chủ shop) và filter đổi lỗi sang 400/404/409.
+- **Presentation** gồm DTO và filter đổi lỗi sang 400/404/409. Guard dùng chung của Identity: route admin gắn `AuthenticatedGuard, AdminRoleGuard`, route seller chỉ gắn `AuthenticatedGuard`.
 - DTO validate để trả lỗi sớm cho người gọi. Domain/application vẫn validate lại để CLI hay job không bỏ qua được quy tắc.
 
 ## 6. API
@@ -120,7 +120,7 @@ Route admin và seller cần Bearer token, và response của chúng có `Cache-
 | `POST /products/:id/variants` | `{version, sku, name, priceAmount, isActive?, attributes?, images?}` |
 | `PATCH /products/:id/variants/:variantId` | `{version}` + name, priceAmount, isActive, attributes, images. Không sửa được SKU hay currency. Gửi attributes là thay toàn bộ object |
 | `POST /products/:id/{publish,unpublish,archive,restore}` | `{version}` |
-| `GET /reviews?status=PENDING&limit=20` | status: PENDING, APPROVED hoặc REJECTED; limit ≤ 100 |
+| `GET /reviews?status=PENDING&page=1&limit=20` | Trả trang `{items, total, page, limit, pages}`. status: PENDING, APPROVED hoặc REJECTED; limit ≤ 100 |
 | `POST /reviews/:id/{approve,reject}` | `{version, note?}`. `:id` và `version` là của **review**, không phải của product |
 | `GET /products/:id/audit?limit=20` | Lịch sử actor và dữ liệu trước/sau |
 
@@ -173,7 +173,7 @@ src/modules/catalog/
 │                  quote/ · taxonomy/ (brand) · shared/ (input, CatalogPage, policy query/version, quyền ghi, product-writes) · ports/
 ├── contracts/     catalog-pricing.api.ts (CATALOG_PRICING) · catalog-variants.api.ts (CATALOG_VARIANTS) · catalog-listings.api.ts (CATALOG_LISTINGS)
 ├── infrastructure/ persistence/ (Prisma, CAS, transaction) · integrations/catalog-integrity.ts
-└── presentation/http/ controllers/ · dto/ · filters/ · guards/ · middleware/
+└── presentation/http/ controllers/ · dto/ · filters/ · middleware/
 ```
 
 Đọc `Product.publish()` trước, rồi `CatalogAdminService.publishProduct()`, rồi `saveProduct()` trong `application/shared/product-writes.ts`, rồi `PrismaProductRepository`, cuối cùng mới tới controller. Luồng marketplace: `domain/entities/catalog-revision.ts` (quy tắc sửa, gửi, rút, duyệt), `seller/catalog-seller.service.ts`, `seller/catalog-revision.service.ts`, sau đó `review/catalog-review.service.ts`.

@@ -6,8 +6,7 @@ import { api } from "@/shared/api/client";
 import { errorMessage } from "@/shared/api/errors";
 import { field, type FormState } from "@/shared/lib/form-state";
 import { clearSession, getMe } from "@/shared/session/session";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+import { UUID } from "@/shared/lib/uuid";
 
 export async function logout(): Promise<void> {
   // Clear locally even if the API is unreachable; the session then just expires.

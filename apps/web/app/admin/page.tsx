@@ -1,5 +1,8 @@
-import { redirect } from "next/navigation";
+import type { Metadata } from "next";
+import { Overview } from "@/features/admin/components/overview";
 
-export default function AdminPage() {
-  redirect("/admin/reviews");
+export const metadata: Metadata = { title: "Tổng quan" };
+
+export default function AdminPage({ searchParams }: PageProps<"/admin">) {
+  return <Overview searchParams={searchParams} />;
 }

@@ -11,19 +11,20 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
-import { CurrentUserId } from '../../../../identity/contracts/identity.http.js';
+import {
+  AuthenticatedGuard,
+  CurrentUserId,
+} from '../../../../identity/contracts/identity.http.js';
 import { CartService } from '../../../application/cart.service.js';
 import { CartItemRequest } from '../dto/cart-item.request.js';
 import { CartQuantityRequest } from '../dto/cart-quantity.request.js';
 import { MergeCartRequest } from '../dto/merge-cart.request.js';
 import { CartExceptionFilter } from '../filters/cart-exception.filter.js';
-import { CartAuthenticatedGuard } from '../guards/cart-authenticated.guard.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 
-/** Every route answers with the whole cart. */
 @Controller('cart')
-@UseGuards(CartAuthenticatedGuard)
+@UseGuards(AuthenticatedGuard)
 @UseFilters(CartExceptionFilter)
 export class CartController {
   constructor(private readonly carts: CartService) {}

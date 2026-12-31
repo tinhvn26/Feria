@@ -19,6 +19,7 @@ export interface OrderCheckoutRecord {
 }
 
 export interface OrderListQuery {
+  idPrefix?: string;
   buyerId?: string;
   shopId?: string | null;
   status?: OrderStatus;

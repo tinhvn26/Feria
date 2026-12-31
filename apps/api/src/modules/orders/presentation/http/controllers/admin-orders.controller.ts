@@ -10,24 +10,31 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
-import { AdminRoleGuard } from '../../../../identity/contracts/identity.http.js';
+import {
+  AdminRoleGuard,
+  AuthenticatedGuard,
+} from '../../../../identity/contracts/identity.http.js';
 import { OrderFulfilmentService } from '../../../application/fulfilment/order-fulfilment.service.js';
 import type { OrderActor } from '../../../application/ports/order-unit-of-work.js';
+import { OrderSummaryService } from '../../../application/summary/order-summary.service.js';
 import { CurrentOrderActor } from '../decorators/order-actor.decorator.js';
 import { AdminOrderListQuery } from '../dto/orders/admin-order-list.query.js';
+import { OrderSummaryQuery } from '../dto/orders/order-summary.query.js';
 import { OrderVersionRequest } from '../dto/orders/order-version.request.js';
 import { SellerCancelRequest } from '../dto/orders/seller-cancel.request.js';
 import { OrdersExceptionFilter } from '../filters/orders-exception.filter.js';
-import { OrdersAuthenticatedGuard } from '../guards/orders-authenticated.guard.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
 const admin = { kind: 'admin' } as const;
 
 @Controller('admin/orders')
-@UseGuards(OrdersAuthenticatedGuard, AdminRoleGuard)
+@UseGuards(AuthenticatedGuard, AdminRoleGuard)
 @UseFilters(OrdersExceptionFilter)
 export class AdminOrdersController {
-  constructor(private readonly orders: OrderFulfilmentService) {}
+  constructor(
+    private readonly orders: OrderFulfilmentService,
+    private readonly summaries: OrderSummaryService,
+  ) {}
 
   @Get()
   list(
@@ -38,9 +45,18 @@ export class AdminOrdersController {
       status: query.status,
       page: query.page,
       limit: query.limit,
+      idPrefix: query.code?.toLowerCase(),
       buyerId: query.buyerId,
       shopId: query.shopId === 'platform' ? null : query.shopId,
     });
+  }
+
+  @Get('summary')
+  summary(
+    @Query() query: OrderSummaryQuery,
+    @CurrentOrderActor() actor: OrderActor,
+  ) {
+    return this.summaries.summary(query.days, actor);
   }
 
   @Get(':id')

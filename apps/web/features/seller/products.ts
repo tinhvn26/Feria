@@ -1,6 +1,14 @@
-import type { CategoryNode, ProductReviewState, ProductStatus } from "@feria/contracts";
+import type { CategoryNode, ProductReviewState, ProductStatus, SellerProduct } from "@feria/contracts";
+import { formatVnd } from "@/shared/lib/money";
 
 export const PRODUCT_STATUS_LABEL: Record<ProductStatus, string> = { DRAFT: "Nháp", PUBLISHED: "Đang bán", ARCHIVED: "Lưu trữ" };
+
+export function priceText(product: SellerProduct): string {
+  const prices = product.variants.filter((variant) => variant.isActive).map((variant) => variant.priceAmount);
+  if (prices.length === 0) return "Chưa có phân loại đang bán";
+  const [min, max] = [Math.min(...prices), Math.max(...prices)];
+  return min === max ? formatVnd(min) : `${formatVnd(min)} – ${formatVnd(max)}`;
+}
 
 export interface Badge {
   label: string;

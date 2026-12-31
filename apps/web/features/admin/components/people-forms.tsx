@@ -8,7 +8,7 @@ import { buttonClass } from "@/shared/ui/ui";
 import { changeUser, setShopStatus } from "../actions";
 import { ROLE_LABEL } from "../people";
 
-function Pending({ children, tone = "outline", question, name, value }: { children: string; tone?: "primary" | "outline"; question?: string; name?: string; value?: string }) {
+export function Pending({ children, tone = "outline", question, name, value }: { children: string; tone?: "primary" | "outline"; question?: string; name?: string; value?: string }) {
   const { pending } = useFormStatus();
   return (
     <button

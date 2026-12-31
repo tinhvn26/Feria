@@ -9,13 +9,13 @@ import {
   UseFilters,
   UseGuards,
 } from '@nestjs/common';
+import { AuthenticatedGuard } from '../../../../identity/contracts/identity.http.js';
 import { ShopsService } from '../../../application/shops.service.js';
 import type { ShopActor } from '../../../contracts/shops.api.js';
 import { CurrentShopActor } from '../decorators/shop-actor.decorator.js';
 import { CreateShopRequest } from '../dto/create-shop.request.js';
 import { UpdateShopRequest } from '../dto/update-shop.request.js';
 import { ShopsExceptionFilter } from '../filters/shops-exception.filter.js';
-import { ShopsAuthenticatedGuard } from '../guards/shops-authenticated.guard.js';
 
 @Controller('shops')
 @UseFilters(ShopsExceptionFilter)
@@ -23,7 +23,7 @@ export class ShopsController {
   constructor(private readonly shops: ShopsService) {}
 
   @Post()
-  @UseGuards(ShopsAuthenticatedGuard)
+  @UseGuards(AuthenticatedGuard)
   create(
     @Body() input: CreateShopRequest,
     @CurrentShopActor() actor: ShopActor,
@@ -32,7 +32,7 @@ export class ShopsController {
   }
 
   @Get('me')
-  @UseGuards(ShopsAuthenticatedGuard)
+  @UseGuards(AuthenticatedGuard)
   mine(@CurrentShopActor() actor: ShopActor) {
     return this.shops.listMine(actor);
   }
@@ -43,7 +43,7 @@ export class ShopsController {
   }
 
   @Patch(':id')
-  @UseGuards(ShopsAuthenticatedGuard)
+  @UseGuards(AuthenticatedGuard)
   update(
     @Param('id', new ParseUUIDPipe({ version: '4' })) id: string,
     @Body() input: UpdateShopRequest,

@@ -16,6 +16,7 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { AuthenticatedGuard } from '../../../../identity/contracts/identity.http.js';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { IsUUID, ValidateIf } from 'class-validator';
 import type { Response } from 'express';
@@ -25,7 +26,6 @@ import { MEDIA_MAX_BYTES } from '../../../domain/entities/media-asset.js';
 import { MediaValidationError } from '../../../domain/errors/media.errors.js';
 import { Throttle } from '@nestjs/throttler';
 import type { AuthenticatedRequest } from '../../../../identity/contracts/identity.http.js';
-import { MediaAuthenticatedGuard } from '../guards/media-authenticated.guard.js';
 import { MediaExceptionFilter } from '../filters/media-exception.filter.js';
 import { isUserRole } from '../../../../identity/contracts/identity.roles.js';
 
@@ -40,7 +40,7 @@ interface UploadedImage {
 }
 
 @Controller('media/assets')
-@UseGuards(MediaAuthenticatedGuard)
+@UseGuards(AuthenticatedGuard)
 @UseFilters(MediaExceptionFilter)
 export class MediaController {
   constructor(private readonly media: MediaService) {}

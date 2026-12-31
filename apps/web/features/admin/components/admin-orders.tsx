@@ -1,26 +1,22 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getShop } from "@/features/catalog/api";
 import { ManagedOrderDetail, ManagedOrderList, orderListParams } from "@/features/orders/components/managed-orders";
-import { getAdminOrder, listAdminOrders } from "../api";
+import { buttonClass } from "@/shared/ui/ui";
+import { getAdminOrder, listAdminOrders, shopNames } from "../api";
+import { fieldClass } from "../people";
+import { UUID } from "@/shared/lib/uuid";
 
 const PAGE_SIZE = 10;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
-/** Shop names for the orders shown; suspended shops are hidden from the public read, so they get a plain label. */
-async function shopNames(ids: (string | null)[]) {
-  const shops = await Promise.all([...new Set(ids.filter((id): id is string => id !== null))].map((id) => getShop(id)));
-  const names = new Map(shops.filter((shop) => shop !== null).map((shop) => [shop.id, shop.name]));
-  return (id: string | null) => (id === null ? "Feria" : (names.get(id) ?? "Shop đang bị khoá"));
-}
 
 export async function AdminOrderList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const raw = await searchParams;
   const { status, page } = orderListParams(raw);
   // The API takes a shop id or "platform" for orders of the platform's own products.
   const shopId = typeof raw.shopId === "string" && (UUID.test(raw.shopId) || raw.shopId === "platform") ? raw.shopId : undefined;
-  const result = await listAdminOrders({ status, shopId, page, limit: PAGE_SIZE });
-  const name = await shopNames(result.ok ? result.data.items.map((order) => order.shopId) : []);
+  const typed = typeof raw.code === "string" ? raw.code.trim().replace(/^#/, "") : "";
+  const code = /^[0-9a-f]{8}$/i.test(typed) ? typed : undefined;
+  const result = await listAdminOrders({ status, shopId, code, page, limit: PAGE_SIZE });
+  const name = await shopNames([...(result.ok ? result.data.items.map((order) => order.shopId) : []), shopId && shopId !== "platform" ? shopId : null]);
 
   return (
     <div className="space-y-3">
@@ -34,7 +30,26 @@ export async function AdminOrderList({ searchParams }: { searchParams: Promise<R
           </Link>
         )}
       </div>
-      <ManagedOrderList scope={{ kind: "admin" }} result={result} status={status} page={page} query={shopId ? { shopId } : {}} shopName={name} />
+      <form action="/admin/orders" className="flex flex-wrap gap-2 rounded border border-zinc-200 bg-white p-3">
+        {shopId && <input type="hidden" name="shopId" value={shopId} />}
+        <input name="code" defaultValue={typed} placeholder="Mã đơn, ví dụ #1A2B3C4D" aria-label="Tìm theo mã đơn" className={`${fieldClass} min-w-48 flex-1`} />
+        <button type="submit" className={buttonClass("outline", "min-h-10")}>
+          Tìm
+        </button>
+      </form>
+      {typed && !code && (
+        <p role="alert" className="text-sm text-red-800">
+          Mã đơn gồm 8 ký tự, chỉ có số và chữ từ A đến F.
+        </p>
+      )}
+      <ManagedOrderList
+        scope={{ kind: "admin" }}
+        result={result}
+        status={status}
+        page={page}
+        query={{ ...(shopId && { shopId }), ...(code && { code }) }}
+        shopName={name}
+      />
     </div>
   );
 }

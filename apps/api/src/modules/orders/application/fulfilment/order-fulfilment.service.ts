@@ -43,6 +43,7 @@ export class OrderFulfilmentService {
     actor: OrderActor,
     query: {
       status?: unknown;
+      idPrefix?: string;
       shopId?: string | null;
       buyerId?: string;
       page?: unknown;
@@ -56,7 +57,11 @@ export class OrderFulfilmentService {
     const filter =
       scope.kind === 'shop'
         ? { shopId: scope.shopId }
-        : { shopId: query.shopId, buyerId: query.buyerId };
+        : {
+            idPrefix: query.idPrefix,
+            shopId: query.shopId,
+            buyerId: query.buyerId,
+          };
     const result = await this.unitOfWork.read((tx) =>
       tx.orders.list({ ...filter, status, page, limit }),
     );

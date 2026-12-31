@@ -10,7 +10,6 @@ import { PrismaShopRepository } from './infrastructure/persistence/prisma-shop.r
 import { ShopsController } from './presentation/http/controllers/shops.controller.js';
 import { AdminShopsController } from './presentation/http/controllers/admin-shops.controller.js';
 import { ShopsExceptionFilter } from './presentation/http/filters/shops-exception.filter.js';
-import { ShopsAuthenticatedGuard } from './presentation/http/guards/shops-authenticated.guard.js';
 
 @Module({
   imports: [DatabaseModule, IdentityModule],
@@ -30,7 +29,6 @@ import { ShopsAuthenticatedGuard } from './presentation/http/guards/shops-authen
     },
     { provide: SHOP_ACCESS, useExisting: ShopsService },
     ShopsExceptionFilter,
-    ShopsAuthenticatedGuard,
   ],
   exports: [SHOP_ACCESS],
 })

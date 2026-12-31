@@ -19,8 +19,8 @@ Code chia theo tính năng (feature), không chia theo loại file.
 apps/web/
 ├── app/                 # Chỉ route: page, layout, not-found, metadata, <Suspense>; ghép component của feature
 │   ├── _components/     # Khung chung: header, footer, logo
-│   ├── (auth)/ (info)/  # Nhóm trang dùng chung layout, tên nhóm không nằm trong URL
-│   └── account/ seller/ admin/ cart/ checkout/ products/ shops/ search/ ...
+│   ├── (store)/         # Trang có header và footer mua sắm: (auth)/ (info)/ account/ seller/ cart/ ...
+│   └── admin/           # Khu quản trị, khung riêng
 ├── features/<tên>/      # Một nghiệp vụ
 │   ├── components/      # Giao diện của nghiệp vụ (server và client component)
 │   ├── api.ts           # Đọc dữ liệu từ backend (chỉ chạy ở server)
@@ -30,7 +30,7 @@ apps/web/
 │   ├── api/             # Client gọi backend, đổi lỗi thành câu tiếng Việt
 │   ├── session/         # Cookie phiên, đọc JWT, gia hạn, getMe/requireMe
 │   ├── ui/              # Nút, ô nhập, thẻ, thông báo, phân trang, sao...
-│   └── lib/             # Tiền tệ, form state, safeNext
+│   └── lib/             # Tiền tệ, ngày giờ Việt Nam, UUID, form state, safeNext
 ├── assets/fonts/        # Font vẽ ảnh chia sẻ (og:image)
 └── proxy.ts             # Chạy trước mọi trang: gia hạn phiên, chặn trang cần đăng nhập
 ```

@@ -1,10 +1,10 @@
 import Link from "next/link";
-import { formatDateTime } from "@/features/orders/components/order-parts";
 import { listWarehouses } from "@/features/seller/api";
 import { Pagination } from "@/shared/ui/pagination";
 import { variantMovements } from "../api";
 import { MOVEMENT_LABEL } from "../inventory";
 import { adminErrorMessage } from "../reviews";
+import { formatDateTime } from "@/shared/lib/date";
 
 const PAGE_SIZE = 50;
 

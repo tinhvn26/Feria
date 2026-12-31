@@ -1,6 +1,7 @@
 import Image from "next/image";
 import { Check, ImageOff, Store } from "lucide-react";
 import type { Order, OrderStatus } from "@feria/contracts";
+import { formatDateTime } from "@/shared/lib/date";
 import { formatVnd } from "@/shared/lib/money";
 import { CANCELLED_BY_LABEL, ORDER_STATUS_LABEL } from "../orders";
 
@@ -51,8 +52,6 @@ export function OrderLines({ order }: { order: Order }) {
     </ul>
   );
 }
-
-export const formatDateTime = (value: string) => new Intl.DateTimeFormat("vi-VN", { dateStyle: "short", timeStyle: "short" }).format(new Date(value));
 
 export const orderNumber = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
 

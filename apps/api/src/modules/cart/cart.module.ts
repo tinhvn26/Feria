@@ -10,7 +10,6 @@ import type { CartRepository } from './application/ports/cart.repository.js';
 import { PrismaCartRepository } from './infrastructure/persistence/prisma-cart.repository.js';
 import { CartController } from './presentation/http/controllers/cart.controller.js';
 import { CartExceptionFilter } from './presentation/http/filters/cart-exception.filter.js';
-import { CartAuthenticatedGuard } from './presentation/http/guards/cart-authenticated.guard.js';
 
 @Module({
   imports: [DatabaseModule, IdentityModule, CatalogModule],
@@ -23,7 +22,6 @@ import { CartAuthenticatedGuard } from './presentation/http/guards/cart-authenti
       useFactory: (carts: CartRepository, catalog: CatalogListings) =>
         new CartService(carts, catalog, { now: () => new Date() }),
     },
-    CartAuthenticatedGuard,
     CartExceptionFilter,
   ],
 })

@@ -1,7 +1,6 @@
 import { Stars } from "@/shared/ui/stars";
 import { getProductReviews } from "../api";
-
-const formatDate = (value: string) => new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" }).format(new Date(value));
+import { formatDate } from "@/shared/lib/date";
 
 export async function ProductReviews({ productId }: { productId: string }) {
   const page = await getProductReviews(productId);

@@ -1,6 +1,6 @@
 # Các trang của web
 
-39 trang. Khu cần đăng nhập mà chưa đăng nhập thì được đưa tới `/login`, đăng nhập xong quay lại đúng trang cũ.
+41 trang. Khu cần đăng nhập mà chưa đăng nhập thì được đưa tới `/login`, đăng nhập xong quay lại đúng trang cũ.
 
 ## Ai cũng vào được
 
@@ -48,14 +48,18 @@ Chỉ mở được shop **của mình**: shop của người khác trả 404, k
 
 | Trang | Nội dung |
 |---|---|
-| `/admin` | Chuyển sang trang duyệt sản phẩm |
+| `/admin` | Tổng quan: việc cần để ý, doanh thu và số đơn theo ngày (7, 30, 90 ngày), đơn theo trạng thái, đơn mới nhất |
 | `/admin/reviews` | Duyệt sản phẩm, so với bản đang bán |
-| `/admin/orders`, `/admin/orders/[id]` | Đơn toàn sàn |
+| `/admin/products` | Sản phẩm mọi shop, tìm theo tên, lọc theo trạng thái và shop |
+| `/admin/products/[id]` | Chi tiết sản phẩm: đưa lên sàn, gỡ, lưu trữ, khôi phục; lịch sử ai đã làm gì |
+| `/admin/orders`, `/admin/orders/[id]` | Đơn toàn sàn, tìm theo mã đơn |
 | `/admin/inventory`, `/admin/inventory/[variantId]` | Tồn kho mọi shop (chỉ xem), sổ biến động của một biến thể |
 | `/admin/categories` | Danh mục và thuộc tính phân loại |
 | `/admin/brands` | Thương hiệu |
-| `/admin/shops` | Tìm shop, tạm khoá, mở lại |
+| `/admin/shops` | Tìm shop, tạm khoá, mở lại, xem sản phẩm và đơn của shop |
 | `/admin/users` | Tìm người dùng, khoá, đổi vai trò, xoá |
+
+Khu này có khung riêng (`app/admin/layout.tsx`): menu bên trái trên máy tính, ngăn kéo trên điện thoại, không dùng header và footer của trang mua sắm. Số cạnh mục Duyệt sản phẩm là số yêu cầu đang chờ.
 
 Chỉ role `ADMIN` vào được; người khác thấy trang 404, để không lộ là có khu này. Admin chưa bật xác thực hai lớp được đưa tới `/account/security`, kể cả khi mở kênh người bán hay trang thanh toán.
 
@@ -65,7 +69,7 @@ Chỉ role `ADMIN` vào được; người khác thấy trang 404, để không 
 |---|---|
 | `app/session-expired/route.ts` | Phiên bị thu hồi từ nơi khác: xoá cookie rồi đưa về `/login` |
 | `app/error.tsx` | Trang báo lỗi khi máy chủ có sự cố, có nút thử lại |
-| `app/not-found.tsx` | Trang 404 |
+| `app/not-found.tsx` | Trang 404. `(store)` và `admin` có bản riêng để giữ khung của mình |
 | `app/opengraph-image.tsx` | Ảnh hiện khi chia sẻ link |
 | `app/_components/logo.tsx` | Logo chữ Feria, chữ F là một gian hàng có mái che. Header, footer và ảnh chia sẻ dùng chung |
 | `app/icon.svg`, `favicon.ico`, `apple-icon.png` | Biểu tượng trên tab trình duyệt và màn hình điện thoại. Đổi logo thì đổi cả ba |

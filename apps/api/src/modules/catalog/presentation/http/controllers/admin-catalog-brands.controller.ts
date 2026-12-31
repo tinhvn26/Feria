@@ -13,6 +13,10 @@ import {
   UseGuards,
 } from '@nestjs/common';
 import type { Request } from 'express';
+import {
+  AdminRoleGuard,
+  AuthenticatedGuard,
+} from '../../../../identity/contracts/identity.http.js';
 import { CatalogTaxonomyService } from '../../../application/taxonomy/catalog-taxonomy.service.js';
 import type {
   CatalogActor,
@@ -21,7 +25,6 @@ import type {
 import { CreateBrandRequest } from '../dto/brands/create-brand.request.js';
 import { UpdateBrandRequest } from '../dto/brands/update-brand.request.js';
 import { ProductVersionRequest } from '../dto/product-version.request.js';
-import { CatalogAdminGuard } from '../guards/catalog-admin.guard.js';
 import { CatalogExceptionFilter } from '../filters/catalog-exception.filter.js';
 
 function context(request: Request, action: string): CatalogMutationContext {
@@ -30,7 +33,7 @@ function context(request: Request, action: string): CatalogMutationContext {
 }
 
 @Controller('admin/catalog/brands')
-@UseGuards(CatalogAdminGuard)
+@UseGuards(AuthenticatedGuard, AdminRoleGuard)
 @UseFilters(CatalogExceptionFilter)
 export class AdminCatalogBrandsController {
   constructor(private readonly taxonomy: CatalogTaxonomyService) {}

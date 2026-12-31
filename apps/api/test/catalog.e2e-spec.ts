@@ -938,7 +938,7 @@ describe('Catalog public reads and administrator mutations', () => {
     });
   });
 
-  it('applies live administrator authorization and no-store to every added endpoint', async () => {
+  it('applies live administrator authorization and no-store to every admin controller', async () => {
     const category = await createCategory();
     const product = await createProduct(category.id);
     const user = await test.register('catalog-reader@example.com');
@@ -949,6 +949,8 @@ describe('Catalog public reads and administrator mutations', () => {
       body?: Record<string, unknown>;
     }> = [
       { method: 'get', path: '/admin/catalog/categories' },
+      { method: 'get', path: '/admin/catalog/brands' },
+      { method: 'get', path: '/admin/catalog/reviews' },
       { method: 'get', path: `/admin/catalog/categories/${category.id}` },
       {
         method: 'patch',

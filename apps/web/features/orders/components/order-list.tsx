@@ -3,10 +3,11 @@ import { ClipboardList } from "lucide-react";
 import { ORDER_STATUSES, type OrderStatus } from "@feria/contracts";
 import { Pagination } from "@/shared/ui/pagination";
 import { getShop } from "@/features/catalog/api";
+import { formatDateTime } from "@/shared/lib/date";
 import { formatVnd } from "@/shared/lib/money";
 import { ORDER_STATUS_LABEL, orderErrorMessage } from "../orders";
 import { listMyOrders } from "../api";
-import { formatDateTime, OrderLines, orderNumber, ShopLabel, StatusBadge } from "./order-parts";
+import { OrderLines, orderNumber, ShopLabel, StatusBadge } from "./order-parts";
 
 const PAGE_SIZE = 10;
 

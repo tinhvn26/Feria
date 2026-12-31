@@ -8,6 +8,7 @@ import type { CatalogActor } from '../ports/catalog-actor.js';
 import type { CatalogClock } from '../ports/catalog-runtime.js';
 import type { CatalogWorkflowRepository } from '../ports/catalog-workflow.repository.js';
 import { requireCatalogWrite } from '../shared/catalog-access.js';
+import type { CatalogPage } from '../shared/catalog-page.js';
 import { assertProductVersion } from '../shared/catalog-query.policy.js';
 import { saveProduct } from '../shared/product-writes.js';
 
@@ -19,16 +20,21 @@ export class CatalogReviewService {
 
   async list(
     status: 'PENDING' | 'APPROVED' | 'REJECTED',
+    page: number,
     limit: number,
     actor: CatalogActor,
-  ) {
+  ): Promise<CatalogPage<CatalogRevision>> {
     this.admin(actor);
     if (
       !['PENDING', 'APPROVED', 'REJECTED'].includes(status) ||
-      !validLimit(limit)
+      !validLimit(limit) ||
+      !Number.isSafeInteger(page) ||
+      page < 1 ||
+      (page - 1) * limit > 2_147_483_647
     )
       throw new CatalogValidationError('Truy vấn duyệt không hợp lệ');
-    return this.workflow.listReviews(status, limit);
+    const result = await this.workflow.listReviews(status, page, limit);
+    return { ...result, page, limit, pages: Math.ceil(result.total / limit) };
   }
 
   async decide(

@@ -116,6 +116,9 @@ export class PrismaOrderStore implements OrderStore {
 
   async list(query: OrderListQuery) {
     const where: Prisma.OrderWhereInput = {
+      ...(query.idPrefix !== undefined && {
+        id: { startsWith: query.idPrefix },
+      }),
       ...(query.buyerId !== undefined && { buyerId: query.buyerId }),
       ...(query.shopId !== undefined && { shopId: query.shopId }),
       ...(query.status !== undefined && { status: query.status }),

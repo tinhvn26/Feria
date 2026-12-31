@@ -372,6 +372,21 @@ describe('Orders', () => {
     expect(list.body.items.map((o: OrderBody) => o.id)).toEqual([platform.id]);
   });
 
+  it('finds an order by its code and sums up the last days for admins', async () => {
+    const { shop } = await place();
+    const code = shop.id.slice(0, 8).toUpperCase();
+    const found = await get(`/admin/orders?code=${code}`, admin).expect(200);
+    expect(found.body.items.map((o: OrderBody) => o.id)).toEqual([shop.id]);
+    await get('/admin/orders?code=%25', admin).expect(400);
+
+    const summary = await get('/admin/orders/summary?days=7', admin).expect(200);
+    expect(summary.body.days).toHaveLength(7);
+    expect(summary.body.days.at(-1).placed).toBeGreaterThanOrEqual(2);
+    expect(summary.body.byStatus.PLACED).toBeGreaterThanOrEqual(2);
+    await get('/admin/orders/summary?days=91', admin).expect(400);
+    await get('/admin/orders/summary', buyer).expect(403);
+  });
+
   it('rejects a stale version', async () => {
     const { shop } = await place();
     await post(sellerOrders(`/${shop.id}/confirm`), seller, {

@@ -11,14 +11,14 @@ Feria là sàn thương mại điện tử nhiều người bán. Trang này gi�
 | Khách | Xem và tìm sản phẩm, xem shop và đánh giá, bỏ hàng vào giỏ |
 | Người mua (đã đăng nhập) | Đặt hàng và trả tiền khi nhận, xem và huỷ đơn, đánh giá, quản lý tài khoản và thiết bị đăng nhập |
 | Người bán | Mở shop, đăng sản phẩm và gửi duyệt, quản lý kho, xác nhận và giao đơn |
-| Admin | Duyệt sản phẩm, quản lý danh mục, thương hiệu, shop, người dùng, xem đơn và tồn kho toàn sàn |
+| Admin | Xem số liệu bán hàng toàn sàn, duyệt và gỡ sản phẩm, quản lý danh mục, thương hiệu, shop, người dùng, xem đơn và tồn kho toàn sàn |
 
 **Code gồm những phần nào:**
 
 | Phần | Ở đâu | Là gì |
 |---|---|---|
-| Backend | [apps/api](../apps/api) | API NestJS, 7 module, 120 endpoint, 26 bảng PostgreSQL |
-| Frontend | [apps/web](../apps/web) | Web Next.js, 39 trang cho cả bốn nhóm người dùng |
+| Backend | [apps/api](../apps/api) | API NestJS, 7 module, 121 endpoint, 26 bảng PostgreSQL |
+| Frontend | [apps/web](../apps/web) | Web Next.js, 41 trang cho cả bốn nhóm người dùng |
 | Dùng chung | [packages/contracts](../packages/contracts) | Hình dạng dữ liệu và giới hạn mà API và web cùng dùng |
 | Deploy | [deploy](../deploy) | Docker Compose và Caddy |
 | CI | [.github/workflows](../.github/workflows) | Chạy test và build mỗi lần push |

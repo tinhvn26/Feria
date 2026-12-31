@@ -21,7 +21,7 @@ Chưa có tài khoản vẫn xem, tìm và bỏ hàng vào giỏ được. Đăn
 |---|---|
 | ![Trang chủ: danh mục bên trái, sản phẩm gợi ý bên phải](docs/images/web-home.webp) | ![Trang sản phẩm: ảnh, giá, chọn màu và kích cỡ, nút mua ngay](docs/images/web-product.webp) |
 | **Kênh người bán** | **Trang quản trị** |
-| ![Kênh người bán: danh sách sản phẩm của shop và trạng thái](docs/images/web-seller.webp) | ![Trang quản trị: sản phẩm chờ duyệt, nút duyệt và từ chối](docs/images/web-admin.webp) |
+| ![Kênh người bán: danh sách sản phẩm của shop và trạng thái](docs/images/web-seller.webp) | ![Trang quản trị: việc cần để ý, doanh thu và số đơn mỗi ngày](docs/images/web-admin.webp) |
 
 ## Từ giỏ hàng tới cửa nhà
 

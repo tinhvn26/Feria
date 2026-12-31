@@ -104,7 +104,7 @@ catalog/
 │   │                                 # catalog-persistence.shared (mapper, đổi lỗi lưu trữ); -catalog-workflow; -catalog-purchasing.reader
 │   └── integrations/catalog-integrity.ts   # Đọc người gọi/shop, ghi MediaUsage và nhật ký trong cùng transaction
 └── presentation/http/                # controllers (public, discovery, quote, seller, admin, brands, review),
-                                      # dto/{products,variants,categories,brands}, filter, guard (admin), middleware (thuộc tính), catalog-actor
+                                      # dto/{products,variants,categories,brands}, filter, middleware (thuộc tính), catalog-actor
 ```
 
 ## Media

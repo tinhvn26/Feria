@@ -11,6 +11,7 @@ import type {
   IdentityMailer,
   MailMessage,
 } from '../../application/ports/identity-mailer.js';
+import { identityMailHtml } from './identity-mail.html.js';
 
 export function identityMailOptions(config: ConfigType<typeof identityMailConfig>): MailModuleOptions {
   return {
@@ -44,6 +45,6 @@ export class SmtpIdentityMailer implements IdentityMailer {
     if (this.config.mode !== 'smtp') {
       throw new Error('SMTP delivery is not configured');
     }
-    await this.mailer.send(message);
+    await this.mailer.send({ ...message, html: identityMailHtml(message) });
   }
 }

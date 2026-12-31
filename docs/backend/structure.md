@@ -25,7 +25,7 @@ apps/api/
 
 ```text
 identity/
-├── contracts/identity.http.ts        # AccessTokenGuard, AdminRoleGuard, AuthenticatedRequest, CurrentUserId
+├── contracts/identity.http.ts        # AuthenticatedGuard, AccessTokenGuard, AdminRoleGuard, AuthenticatedRequest, CurrentUserId
 ├── contracts/identity.roles.ts       # USER_ROLES, UserRole, isUserRole
 ├── contracts/identity.persistence.ts # findActiveAccount, lockAccount... cho adapter module khác
 ├── domain/
@@ -52,13 +52,13 @@ identity/
 │   ├── persistence/                  # prisma-user, -session, -account-action, -two-factor repository; prisma-rate-limit.store,
 │   │                                 # prisma-login-attempt.limiter; account.persistence (phần cho module khác)
 │   ├── security/                     # jwt-token.issuer, scrypt-password.hasher, aes-secret.cipher
-│   └── mail/                         # smtp-identity.mailer, account-action-message.builder, identity-mail.worker
+│   └── mail/                         # smtp-identity.mailer, account-action-message.builder, identity-mail.html (giao diện thư), identity-mail.worker
 └── presentation/
     ├── cli/                          # bootstrap-admin (admin đầu tiên), reset-two-factor (gỡ xác thực hai lớp)
     └── http/
         ├── controllers/              # auth, users, admin-users, account-actions
         ├── dto/{auth,users,account-actions,two-factor}/   # mỗi DTO một file: login.request.ts, register.request.ts...
-        ├── guards/                   # access-token, admin-role, rate-limit (chỉ đếm route có @Throttle)
+        ├── guards/                   # access-token, authenticated (cho module khác), admin-role, rate-limit (chỉ đếm route có @Throttle)
         ├── decorators/               # current-user-id, current-session-id
         └── filters/                  # auth, users, account-actions
 ```
@@ -74,7 +74,7 @@ shops/
 ├── domain/                           # entities/shop.ts, errors/, policies/shop-access.policy.ts (luật quyền shop)
 ├── application/                      # shops.service.ts (hiện thực SHOP_ACCESS), ports/shop.repository.ts
 ├── infrastructure/persistence/       # prisma-shop.repository.ts (chỉ đọc/ghi + transaction), shop.persistence.ts
-└── presentation/http/                # shops, admin-shops controller; dto, guard, decorator, filter
+└── presentation/http/                # shops, admin-shops controller; dto, decorator, filter
 ```
 
 ## Catalog
@@ -104,7 +104,7 @@ catalog/
 │   │                                 # catalog-persistence.shared (mapper, đổi lỗi lưu trữ); -catalog-workflow; -catalog-purchasing.reader
 │   └── integrations/catalog-integrity.ts   # Đọc người gọi/shop, ghi MediaUsage và nhật ký trong cùng transaction
 └── presentation/http/                # controllers (public, discovery, quote, seller, admin, brands, review),
-                                      # dto/{products,variants,categories,brands}, filter, guards, middleware (thuộc tính), catalog-actor
+                                      # dto/{products,variants,categories,brands}, filter, guard (admin), middleware (thuộc tính), catalog-actor
 ```
 
 ## Media
@@ -119,7 +119,7 @@ media/
 │   ├── persistence/                  # prisma-media.repository.ts, media-usage.persistence.ts
 │   ├── storage/                      # local-media.storage.ts
 │   └── image/                        # sharp-image.processor.ts
-└── presentation/http/                # controllers, filters, guards
+└── presentation/http/                # controllers, filters
 ```
 
 ## Inventory
@@ -127,7 +127,7 @@ media/
 ```text
 inventory/
 ├── inventory.module.ts               # Lõi: wiring, export INVENTORY_RESERVATIONS và các service
-├── inventory.http.module.ts          # Controller, guard, filter
+├── inventory.http.module.ts          # Controller, filter
 ├── inventory.worker.module.ts        # ReservationExpiryWorker
 ├── contracts/                        # inventory.api.ts (INVENTORY_RESERVATIONS, lỗi), inventory.types.ts,
 │                                     # inventory.persistence.ts (dùng trong transaction của module khác)
@@ -145,7 +145,7 @@ inventory/
 │   ├── persistence/                  # Prisma repository; unit of work, reservationsInTransaction, overview reader
 │   └── jobs/reservation-expiry.worker.ts
 └── presentation/http/                # seller-inventory, admin-inventory, inventory-availability controller;
-                                      # dto/{stock,warehouses}, decorator, guard, filter
+                                      # dto/{stock,warehouses}, decorator, filter
 ```
 
 ## Cart
@@ -157,7 +157,7 @@ cart/
 ├── domain/                           # entities/cart.ts (hàm thuần: thêm, đổi số lượng, xoá, gộp; giới hạn 100 dòng, 999 mỗi dòng), errors/
 ├── application/                      # cart.service.ts, ports/cart.repository.ts
 ├── infrastructure/persistence/       # prisma-cart.repository.ts (khoá tài khoản, chỉ ghi dòng đã đổi), cart.persistence.ts
-└── presentation/http/                # cart controller; dto, guard, filter
+└── presentation/http/                # cart controller; dto, filter
 ```
 
 ## Orders
@@ -176,5 +176,5 @@ orders/
 │   ├── shared/                       # order-transition (đổi đơn và hàng giữ cùng lúc), đổi lỗi Catalog/Inventory, view
 │   └── ports/order-unit-of-work.ts   # Unit of work, store, access reader, actor
 ├── infrastructure/persistence/       # prisma-order.store.ts, prisma-order-review.store.ts, prisma-order-unit-of-work.ts
-└── presentation/http/                # orders, seller-orders, admin-orders, reviews controller; dto/{orders,reviews}, decorator, guard, filter
+└── presentation/http/                # orders, seller-orders, admin-orders, reviews controller; dto/{orders,reviews}, decorator, filter
 ```

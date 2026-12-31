@@ -12,31 +12,34 @@ export class PlainTextAccountActionMessageBuilder implements AccountActionMessag
       VERIFY_EMAIL: {
         subject: 'Xác minh email Feria',
         path: 'verify-email',
-        instruction: 'Xác minh địa chỉ email của bạn',
+        instruction: 'Cảm ơn bạn đã đăng ký Feria. Hãy xác minh địa chỉ email này là của bạn.',
+        label: 'Xác minh email',
       },
       RESET_PASSWORD: {
         subject: 'Đặt lại mật khẩu Feria',
         path: 'reset-password',
-        instruction: 'Đặt lại mật khẩu của bạn',
+        instruction: 'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản Feria của bạn.',
+        label: '',
       },
       CHANGE_EMAIL: {
         subject: 'Xác nhận email mới cho Feria',
         path: 'change-email',
-        instruction: 'Xác nhận địa chỉ email mới của bạn',
+        instruction: 'Địa chỉ này vừa được chọn làm email mới cho một tài khoản Feria.',
+        label: 'Xác nhận email mới',
       },
     }[purpose];
     const destination =
       purpose === 'RESET_PASSWORD'
         ? `OTP: ${token}\nNhập mã gồm 8 ký tự này trong Feria để đặt mật khẩu mới.`
         : this.publicAppUrl
-          ? `${this.publicAppUrl.replace(/\/+$/, '')}/${details.path}?token=${encodeURIComponent(token)}`
+          ? `${details.label}:\n${this.publicAppUrl.replace(/\/+$/, '')}/${details.path}?token=${encodeURIComponent(token)}`
           : `Mã xác nhận: ${token}`;
     const lifetime =
       expiresInMinutes === 24 * 60 ? '24 giờ' : `${expiresInMinutes} phút`;
 
     return {
       subject: details.subject,
-      text: `${details.instruction}:\n${destination}\n\nYêu cầu này hết hạn sau ${lifetime}. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.`,
+      text: `${details.instruction}\n\n${destination}\n\nYêu cầu này hết hạn sau ${lifetime}. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.`,
     };
   }
 

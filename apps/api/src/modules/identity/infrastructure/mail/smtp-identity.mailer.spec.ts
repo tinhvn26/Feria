@@ -149,6 +149,10 @@ describe('SmtpIdentityMailer with a local SMTP endpoint', () => {
     expect(smtp.messages[0]).toContain('Subject: Identity verification');
     expect(smtp.messages[0]).toContain('To: recipient@example.invalid');
     expect(smtp.messages[0]).toContain('Your single-use code is test-token.');
+    expect(smtp.messages[0]).toContain('multipart/alternative');
+    expect(smtp.messages[0].indexOf('text/plain')).toBeLessThan(
+      smtp.messages[0].indexOf('text/html'),
+    );
   });
 
   it('surfaces recipient rejection so the persisted worker can retry', async () => {

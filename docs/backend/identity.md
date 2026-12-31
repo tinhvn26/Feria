@@ -115,6 +115,7 @@ Luật nằm ở `AccountActionsService`, `account-action.policy.ts` và entity 
 - **Email chờ gửi:**
   - Mỗi email gắn với đúng lần cấp mã; xin mã mới hoặc dùng mã thì email cũ bị huỷ trong cùng transaction.
   - Worker kiểm tra lại hiệu lực ngay trước khi gửi SMTP, nhưng email đã bắt đầu gửi thì không thu hồi được.
+  - Bảng chỉ lưu bản chữ. Bản HTML được dựng từ bản chữ lúc gửi (`infrastructure/mail/identity-mail.html.ts`): đoạn `Nhãn:` rồi xuống dòng là link thành nút bấm, đoạn `OTP: ...` hoặc `Mã xác nhận: ...` thành khung mã. Thư gửi đi có cả hai bản.
 - **Chế độ outbox (mặc định local):** email chỉ nằm trong bảng `IdentityMail` (xem bằng Prisma Studio); không có API nào đọc được OTP/token. Cấu hình SMTP: [apps/api/README.md](../../apps/api/README.md#gửi-email-thật).
 
 ## Quản trị
@@ -151,3 +152,4 @@ Luật nằm ở `AccountActionsService`, `account-action.policy.ts` và entity 
 - **Giới hạn tần suất:** xem [api.md](./api.md#giới-hạn-tần-suất). Đăng nhập, nhập lại mật khẩu hiện tại và mã xác thực hai lớp còn đếm theo tài khoản.
 - **Thời gian trả lời khi đăng nhập:** email không tồn tại vẫn chạy một lần băm mật khẩu, để không đoán được email nào có tài khoản qua tốc độ trả lời. Đăng ký vẫn trả 409 khi email đã dùng.
 - **Cache:** response Identity có `Cache-Control: no-store`.
+- **Guard cho module khác:** `AuthenticatedGuard` kiểm tra token rồi gắn `Cache-Control: no-store`. Không gắn thẳng `AccessTokenGuard` ở module khác: Nest tạo guard ngay trong module dùng nó, mà các phụ thuộc của `AccessTokenGuard` chỉ có trong Identity.

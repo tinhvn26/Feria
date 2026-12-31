@@ -151,5 +151,6 @@ Trước khi áp migration: dừng server và sao lưu database (`pg_dump`) nế
 | Trình duyệt báo lỗi CORS | Code đang gọi thẳng API từ trình duyệt. Gọi qua server của web như các trang khác (bước 5) |
 | Web báo "Không kết nối được máy chủ" hoặc build lỗi "Không tải được danh mục" | API chưa chạy, hoặc `API_URL` trong `apps/web/.env` sai |
 | Không nhận được email | Kiểm tra đang dùng outbox hay SMTP (bước 6) |
+| Thư của Feria vào Spam | Hay gặp khi địa chỉ gửi còn mới. Trong Gmail của người nhận (bản web), tạo bộ lọc với ô **Từ** là địa chỉ gửi và chọn **Không bao giờ gửi tới thư rác**. Khi chạy thật nên gửi từ tên miền riêng có SPF, DKIM, DMARC, và đặt `IDENTITY_PUBLIC_APP_URL` là địa chỉ `https` công khai |
 | Log API báo `was not delivered: MailSmtpError AUTH 535` | Gmail từ chối `SMTP_PASSWORD`: App Password sai hoặc đã bị thu hồi (đổi mật khẩu Google là mất hết App Password). Tạo cái mới, sửa `.env`, khởi động lại API |
 | Test lỗi `reading 'config'` | Chạy lại từ đường dẫn `D:\...` |

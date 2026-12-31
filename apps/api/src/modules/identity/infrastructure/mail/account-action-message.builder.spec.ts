@@ -15,7 +15,7 @@ describe('PlainTextAccountActionMessageBuilder', () => {
 
     expect(message).toEqual({
       subject: 'Đặt lại mật khẩu Feria',
-      text: 'Đặt lại mật khẩu của bạn:\nOTP: K7QM4TXP\nNhập mã gồm 8 ký tự này trong Feria để đặt mật khẩu mới.\n\nYêu cầu này hết hạn sau 15 phút. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.',
+      text: 'Chúng tôi nhận được yêu cầu đặt lại mật khẩu cho tài khoản Feria của bạn.\n\nOTP: K7QM4TXP\nNhập mã gồm 8 ký tự này trong Feria để đặt mật khẩu mới.\n\nYêu cầu này hết hạn sau 15 phút. Nếu bạn không gửi yêu cầu này, hãy bỏ qua email.',
     });
   });
 
@@ -24,6 +24,7 @@ describe('PlainTextAccountActionMessageBuilder', () => {
       purpose: 'VERIFY_EMAIL' as const,
       path: 'verify-email',
       subject: 'Xác minh email Feria',
+      label: 'Xác minh email',
       expiresInMinutes: 1440,
       lifetime: '24 giờ',
     },
@@ -31,6 +32,7 @@ describe('PlainTextAccountActionMessageBuilder', () => {
       purpose: 'CHANGE_EMAIL' as const,
       path: 'change-email',
       subject: 'Xác nhận email mới cho Feria',
+      label: 'Xác nhận email mới',
       expiresInMinutes: 15,
       lifetime: '15 phút',
     },
@@ -46,7 +48,7 @@ describe('PlainTextAccountActionMessageBuilder', () => {
 
     expect(message.subject).toBe(input.subject);
     expect(message.text).toContain(
-      `https://marketplace.example/app/${input.path}?token=token%2B%2F%3D%3F`,
+      `\n\n${input.label}:\nhttps://marketplace.example/app/${input.path}?token=token%2B%2F%3D%3F\n\n`,
     );
     expect(message.text).toContain(`hết hạn sau ${input.lifetime}.`);
     expect(message.text).not.toContain('Mã xác nhận:');

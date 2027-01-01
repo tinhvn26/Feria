@@ -1,7 +1,7 @@
 import { OrderValidationError } from '../errors/order.errors.js';
 
 const DAY = 86_400_000;
-const VIETNAM_OFFSET = 7 * 3_600_000;
+export const VIETNAM_OFFSET = 7 * 3_600_000;
 const MAX_DAYS = 90;
 
 /** The last `days` calendar days in Vietnam, today included, and the instant the first one starts. */

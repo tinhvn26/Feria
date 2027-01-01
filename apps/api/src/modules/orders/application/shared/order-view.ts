@@ -6,7 +6,7 @@ import type {
 
 export type OrderView = Omit<
   OrderSnapshot,
-  'reservationId' | 'updatedAt' | 'lines'
+  'reservationId' | 'updatedAt' | 'lines' | 'commissionAmount'
 > & {
   lines: Omit<OrderLine, 'productVersion'>[];
   /** What the buyer pays on delivery: goods plus shipping. */
@@ -25,6 +25,7 @@ export function toOrderView(order: Order): OrderView {
   const {
     reservationId: _reservationId,
     updatedAt: _updatedAt,
+    commissionAmount: _commissionAmount,
     lines,
     ...rest
   } = order.toSnapshot();

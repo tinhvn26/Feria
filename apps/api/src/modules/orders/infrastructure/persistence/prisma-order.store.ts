@@ -41,6 +41,7 @@ function toOrder(row: OrderRow): Order {
     })),
     subtotalAmount: row.subtotalAmount,
     shippingFeeAmount: row.shippingFeeAmount,
+    commissionAmount: row.commissionAmount,
     currency: 'VND',
     shippingAddress: {
       recipientName: row.recipientName,
@@ -88,6 +89,7 @@ export class PrismaOrderStore implements OrderStore {
           reservationId: order.reservationId,
           subtotalAmount: order.subtotalAmount,
           shippingFeeAmount: order.shippingFeeAmount,
+          commissionAmount: order.commissionAmount,
           currency: order.currency,
           ...order.shippingAddress,
           note: order.note,

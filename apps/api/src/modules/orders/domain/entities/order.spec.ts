@@ -41,6 +41,7 @@ describe('order entity', () => {
     expect(placed().toSnapshot()).toMatchObject({
       subtotalAmount: 305000,
       shippingFeeAmount: 30000,
+      commissionAmount: 15250,
       status: 'PLACED',
       version: 0,
       confirmedAt: null,
@@ -48,6 +49,22 @@ describe('order entity', () => {
       deliveredAt: null,
       cancelledAt: null,
     });
+  });
+
+  it("takes no commission on the platform's own goods", () => {
+    const { lines, shippingAddress } = placed().toSnapshot();
+    const order = Order.place({
+      id: 'o2',
+      checkoutId: 'c1',
+      buyerId: 'b1',
+      shopId: null,
+      reservationId: 'r2',
+      lines,
+      shippingAddress,
+      note: null,
+      now,
+    });
+    expect(order.toSnapshot().commissionAmount).toBe(0);
   });
 
   it('rejects a total the database cannot store', () => {

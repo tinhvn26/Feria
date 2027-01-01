@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { axisMax, compactNumber, rangeDays } from "./overview";
+import { axisMax, compactNumber, rangeDays } from "./summary";
 
 describe("rangeDays", () => {
   it("accepts the offered ranges only", () => {

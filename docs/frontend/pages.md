@@ -1,6 +1,6 @@
 # Các trang của web
 
-41 trang. Khu cần đăng nhập mà chưa đăng nhập thì được đưa tới `/login`, đăng nhập xong quay lại đúng trang cũ.
+42 trang. Khu cần đăng nhập mà chưa đăng nhập thì được đưa tới `/login`, đăng nhập xong quay lại đúng trang cũ.
 
 ## Ai cũng vào được
 
@@ -36,10 +36,11 @@
 |---|---|
 | `/seller` | Chưa có shop thì mở shop, có một shop thì vào thẳng, có nhiều shop thì chọn |
 | `/seller/[shopId]` | Chuyển sang trang đơn hàng |
-| `/seller/[shopId]/orders`, `/orders/[id]` | Đơn của shop: xác nhận, giao, đánh dấu đã giao xong, huỷ kèm lý do |
+| `/seller/[shopId]/orders`, `/orders/[id]` | Đơn của shop: xác nhận, giao, đánh dấu đã giao xong, báo giao không thành công hoặc huỷ kèm lý do |
 | `/seller/[shopId]/products` | Sản phẩm của shop và trạng thái duyệt |
 | `/seller/[shopId]/products/new`, `/products/[id]` | Tạo và sửa sản phẩm: ảnh, phân loại, giá; gửi duyệt, xem lý do bị từ chối |
 | `/seller/[shopId]/inventory` | Kho và tồn kho: nhập hàng, điều chỉnh |
+| `/seller/[shopId]/stats` | Doanh thu và số đơn của shop trong 7, 30 hoặc 90 ngày; số đơn theo trạng thái |
 | `/seller/[shopId]/settings` | Tên và đường dẫn shop |
 
 Chỉ mở được shop **của mình**: shop của người khác trả 404, kể cả với admin. Shop đang bị khoá thì hiện cảnh báo và mọi thao tác bị API từ chối. Chuyển hàng giữa hai kho mới có ở API, chưa có trên web.
@@ -72,4 +73,5 @@ Chỉ role `ADMIN` vào được; người khác thấy trang 404, để không 
 | `app/not-found.tsx` | Trang 404. `(store)` và `admin` có bản riêng để giữ khung của mình |
 | `app/opengraph-image.tsx` | Ảnh hiện khi chia sẻ link |
 | `app/_components/logo.tsx` | Logo chữ Feria, chữ F là một gian hàng có mái che. Header, footer và ảnh chia sẻ dùng chung |
+| `app/_components/account-menu.tsx` | Menu dưới tên người dùng: bấm để mở; rời chuột, bấm ra ngoài, nhấn Esc hoặc chọn một mục thì đóng |
 | `app/icon.svg`, `favicon.ico`, `apple-icon.png` | Biểu tượng trên tab trình duyệt và màn hình điện thoại. Đổi logo thì đổi cả ba |

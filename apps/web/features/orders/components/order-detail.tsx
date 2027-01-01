@@ -5,8 +5,8 @@ import { getShop } from "@/features/catalog/api";
 import { formatVnd } from "@/shared/lib/money";
 import { Stars } from "@/shared/ui/stars";
 import { getMyOrder, getMyOrderReviews } from "../api";
-import { LineImage, OrderLines, orderNumber, OrderProgress, ShopLabel, StatusBadge } from "./order-parts";
-import { CancelOrder } from "./cancel-order";
+import { LineImage, OrderAmounts, OrderLines, orderNumber, OrderProgress, ShopLabel, StatusBadge } from "./order-parts";
+import { CloseOrder } from "./close-order";
 import { ReviewLine } from "./review-line";
 
 export async function OrderDetail({ params }: { params: Promise<{ id: string }> }) {
@@ -39,7 +39,7 @@ export async function OrderDetail({ params }: { params: Promise<{ id: string }> 
         {order.status === "PLACED" && (
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-zinc-100 pt-4">
             <p className="text-sm text-zinc-600">Bạn có thể huỷ đơn khi người bán chưa xác nhận.</p>
-            <CancelOrder orderId={order.id} version={order.version} />
+            <CloseOrder orderId={order.id} version={order.version} />
           </div>
         )}
       </section>
@@ -70,13 +70,10 @@ export async function OrderDetail({ params }: { params: Promise<{ id: string }> 
           <OrderLines order={order} />
         </div>
         <dl className="space-y-1 border-t border-zinc-100 px-4 py-3 text-sm">
-          <div className="flex justify-between text-zinc-600">
-            <dt>Phí vận chuyển</dt>
-            <dd>Miễn phí</dd>
-          </div>
+          <OrderAmounts order={order} />
           <div className="flex items-baseline justify-between">
             <dt className="text-zinc-700">Thành tiền</dt>
-            <dd className="text-lg font-semibold text-brand tabular-nums">{formatVnd(order.subtotalAmount)}</dd>
+            <dd className="text-lg font-semibold text-brand tabular-nums">{formatVnd(order.totalAmount)}</dd>
           </div>
           <div className="flex justify-between text-zinc-600">
             <dt>Thanh toán</dt>

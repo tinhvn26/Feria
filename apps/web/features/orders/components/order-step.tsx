@@ -5,7 +5,7 @@ import type { OrderStatus } from "@feria/contracts";
 import { FormMessage, SubmitButton } from "@/shared/ui/form";
 import { advanceOrder } from "../manage-actions";
 
-// The step that follows each status; DELIVERED and CANCELLED have none.
+// The step that follows each status; a closed order has none.
 const NEXT: Partial<Record<OrderStatus, { op: string; label: string; hint: string }>> = {
   PLACED: { op: "confirm", label: "Xác nhận đơn", hint: "Xác nhận khi bạn chắc chắn giao được. Sau đó người mua không tự huỷ được nữa." },
   CONFIRMED: { op: "ship", label: "Giao cho vận chuyển", hint: "Hàng được trừ khỏi kho khi chuyển sang đang giao." },

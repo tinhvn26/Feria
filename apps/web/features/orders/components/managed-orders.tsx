@@ -5,10 +5,10 @@ import type { ApiResult } from "@/shared/api/client";
 import { formatDateTime } from "@/shared/lib/date";
 import { formatVnd } from "@/shared/lib/money";
 import { Pagination } from "@/shared/ui/pagination";
-import { cancelManagedOrder } from "../manage-actions";
+import { cancelManagedOrder, returnOrder } from "../manage-actions";
 import { ORDER_STATUS_LABEL, orderErrorMessage } from "../orders";
-import { CancelOrder } from "./cancel-order";
-import { OrderLines, orderNumber, OrderProgress, StatusBadge } from "./order-parts";
+import { CloseOrder } from "./close-order";
+import { OrderAmounts, OrderLines, orderNumber, OrderProgress, StatusBadge } from "./order-parts";
 import { OrderStep } from "./order-step";
 
 /** Who handles the orders: a seller for one shop, or an administrator for every shop. */
@@ -17,6 +17,13 @@ export type OrderScope = { kind: "seller"; shopId: string } | { kind: "admin" };
 const basePath = (scope: OrderScope) => (scope.kind === "seller" ? `/seller/${scope.shopId}/orders` : "/admin/orders");
 // Hidden fields that tell manage-actions.ts which API path to call.
 const scopeFields = (scope: OrderScope): Record<string, string> => (scope.kind === "seller" ? { scope: "seller", shopId: scope.shopId } : { scope: "admin" });
+const RETURN_TEXT = {
+  open: "Giao không thành công",
+  title: "Giao không thành công?",
+  hint: "Bấm khi hàng đã quay về tới nơi: số lượng được cộng lại vào kho đã xuất và đơn đóng lại, không tính doanh thu.",
+  keep: "Quay lại",
+  submit: "Xác nhận hàng đã về",
+};
 const open = (status: OrderStatus) => status === "PLACED" || status === "CONFIRMED" || status === "SHIPPED";
 
 export function ManagedOrderList({
@@ -94,7 +101,7 @@ export function ManagedOrderList({
                   <p className="text-sm text-zinc-500">Đơn {orderNumber(order.id)}</p>
                   <div className="flex items-center gap-4">
                     <p className="text-sm text-zinc-700">
-                      Thành tiền: <span className="text-base font-semibold text-brand tabular-nums">{formatVnd(order.subtotalAmount)}</span>
+                      Thành tiền: <span className="text-base font-semibold text-brand tabular-nums">{formatVnd(order.totalAmount)}</span>
                     </p>
                     <Link
                       href={`${basePath(scope)}/${order.id}`}
@@ -139,7 +146,10 @@ export function ManagedOrderDetail({ scope, order, shopName }: { scope: OrderSco
         {open(order.status) && (
           <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-zinc-100 pt-4">
             <OrderStep fields={scopeFields(scope)} orderId={order.id} version={order.version} status={order.status} />
-            {cancellable && <CancelOrder orderId={order.id} version={order.version} action={cancelManagedOrder} fields={scopeFields(scope)} reasonRequired />}
+            {cancellable && <CloseOrder orderId={order.id} version={order.version} action={cancelManagedOrder} fields={scopeFields(scope)} reasonRequired />}
+            {order.status === "SHIPPED" && (
+              <CloseOrder orderId={order.id} version={order.version} action={returnOrder} text={RETURN_TEXT} fields={scopeFields(scope)} reasonRequired />
+            )}
           </div>
         )}
       </section>
@@ -164,9 +174,10 @@ export function ManagedOrderDetail({ scope, order, shopName }: { scope: OrderSco
           <OrderLines order={order} />
         </div>
         <dl className="space-y-1 border-t border-zinc-100 px-4 py-3 text-sm">
+          <OrderAmounts order={order} />
           <div className="flex items-baseline justify-between">
-            <dt className="text-zinc-700">Thu của người mua</dt>
-            <dd className="text-lg font-semibold text-brand tabular-nums">{formatVnd(order.subtotalAmount)}</dd>
+            <dt className="text-zinc-700">{order.cancelledAt || order.returnedAt ? "Giá trị đơn" : "Thu của người mua"}</dt>
+            <dd className="text-lg font-semibold text-brand tabular-nums">{formatVnd(order.totalAmount)}</dd>
           </div>
           <div className="flex justify-between text-zinc-600">
             <dt>Thanh toán</dt>

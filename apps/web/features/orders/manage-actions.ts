@@ -35,13 +35,21 @@ export async function advanceOrder(_state: FormState, form: FormData): Promise<F
 }
 
 /** Sellers and administrators must say why: the buyer sees the reason on their order. */
-export async function cancelManagedOrder(_state: FormState, form: FormData): Promise<FormState> {
+async function close(form: FormData, step: "cancel" | "return", success: string): Promise<FormState> {
   const target = order(form);
   const reason = field(form, "reason").trim();
   if (!target) return { error: INVALID };
-  if (!reason || reason.length > 200) return { error: "Hãy nhập lý do huỷ (tối đa 200 ký tự).", values: { reason } };
-  const result = await api(`${target.path}/cancel`, { method: "POST", body: { version: target.version, reason } });
+  if (!reason || reason.length > 200) return { error: "Hãy nhập lý do (tối đa 200 ký tự).", values: { reason } };
+  const result = await api(`${target.path}/${step}`, { method: "POST", body: { version: target.version, reason } });
   if (!result.ok) return { error: orderErrorMessage(result), values: { reason } };
   refresh();
-  return { success: "Đã huỷ đơn hàng." };
+  return { success };
+}
+
+export async function cancelManagedOrder(_state: FormState, form: FormData): Promise<FormState> {
+  return close(form, "cancel", "Đã huỷ đơn hàng.");
+}
+
+export async function returnOrder(_state: FormState, form: FormData): Promise<FormState> {
+  return close(form, "return", "Đã nhận lại hàng và đóng đơn.");
 }

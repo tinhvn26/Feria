@@ -3,7 +3,7 @@ import { Check, ImageOff, Store } from "lucide-react";
 import type { Order, OrderStatus } from "@feria/contracts";
 import { formatDateTime } from "@/shared/lib/date";
 import { formatVnd } from "@/shared/lib/money";
-import { CANCELLED_BY_LABEL, ORDER_STATUS_LABEL } from "../orders";
+import { CANCELLED_BY_LABEL, ORDER_STATUS_LABEL, shippingText } from "../orders";
 
 const statusTones: Record<OrderStatus, string> = {
   PLACED: "bg-amber-50 text-amber-800 ring-amber-200",
@@ -11,6 +11,7 @@ const statusTones: Record<OrderStatus, string> = {
   SHIPPED: "bg-indigo-50 text-indigo-800 ring-indigo-200",
   DELIVERED: "bg-green-50 text-green-800 ring-green-200",
   CANCELLED: "bg-zinc-100 text-zinc-700 ring-zinc-200",
+  RETURNED: "bg-rose-50 text-rose-800 ring-rose-200",
 };
 
 export function StatusBadge({ status }: { status: OrderStatus }) {
@@ -53,9 +54,25 @@ export function OrderLines({ order }: { order: Order }) {
   );
 }
 
+/** The two amounts that make up the total, as rows of a <dl>. */
+export function OrderAmounts({ order }: { order: Order }) {
+  return (
+    <>
+      <div className="flex justify-between text-zinc-600">
+        <dt>Tiền hàng</dt>
+        <dd className="tabular-nums">{formatVnd(order.subtotalAmount)}</dd>
+      </div>
+      <div className="flex justify-between text-zinc-600">
+        <dt>Phí vận chuyển</dt>
+        <dd className="tabular-nums">{shippingText(order.shippingFeeAmount)}</dd>
+      </div>
+    </>
+  );
+}
+
 export const orderNumber = (id: string) => `#${id.slice(0, 8).toUpperCase()}`;
 
-/** The four steps with their times, or who cancelled and why. */
+/** The four steps with their times, or why the order was closed. */
 export function OrderProgress({ order }: { order: Order }) {
   if (order.status === "CANCELLED")
     return (
@@ -65,6 +82,17 @@ export function OrderProgress({ order }: { order: Order }) {
           {order.cancelledAt && <> lúc {formatDateTime(order.cancelledAt)}</>}.
         </p>
         {order.cancelReason && <p className="mt-1">Lý do: {order.cancelReason}</p>}
+      </div>
+    );
+
+  if (order.status === "RETURNED")
+    return (
+      <div className="rounded bg-zinc-50 px-4 py-3 text-sm text-zinc-700">
+        <p>
+          <span className="font-medium text-zinc-900">Giao không thành công</span>
+          {order.returnedAt && <>, hàng về kho lúc {formatDateTime(order.returnedAt)}</>}. Đơn đã đóng, người mua không phải trả tiền.
+        </p>
+        {order.returnReason && <p className="mt-1">Lý do: {order.returnReason}</p>}
       </div>
     );
 

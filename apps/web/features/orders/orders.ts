@@ -1,5 +1,6 @@
 import type { OrderStatus } from "@feria/contracts";
 import { errorMessage, type ApiFailure } from "@/shared/api/errors";
+import { formatVnd } from "@/shared/lib/money";
 
 export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   PLACED: "Chờ xác nhận",
@@ -7,6 +8,7 @@ export const ORDER_STATUS_LABEL: Record<OrderStatus, string> = {
   SHIPPED: "Đang giao",
   DELIVERED: "Đã giao",
   CANCELLED: "Đã huỷ",
+  RETURNED: "Bị trả về",
 };
 
 export const CANCELLED_BY_LABEL: Record<string, string> = {
@@ -15,6 +17,8 @@ export const CANCELLED_BY_LABEL: Record<string, string> = {
   ADMIN: "Quản trị viên",
   SYSTEM: "Hệ thống",
 };
+
+export const shippingText = (amount: number) => (amount === 0 ? "Miễn phí" : formatVnd(amount));
 
 const codeMessages: Record<string, string> = {
   ORDER_PRICE_CHANGED: "Giá vừa thay đổi. Kiểm tra lại giỏ rồi đặt lại.",

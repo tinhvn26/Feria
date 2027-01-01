@@ -84,11 +84,13 @@ Invoke-RestMethod "$baseUrl/user/me" -Headers $headers
 - Đăng ký trả `201` kèm hồ sơ role `CUSTOMER`, nhưng không trả token. Đăng nhập trả `200` kèm token.
 - Không có route `/`, `/health` hay Swagger, nên `GET /` trả 404 là bình thường. Không có tiền tố `/api`.
 
-Tạo admin đầu tiên (đăng nhập lại sau khi chạy):
+Tạo admin đầu tiên: điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` trong `.env`, rồi chạy
 
 ```powershell
-npm run identity:bootstrap-admin -- developer@example.com
+npm run identity:bootstrap-admin
 ```
+
+Hoặc nâng quyền tài khoản vừa đăng ký (đăng nhập lại sau khi chạy): `npm run identity:bootstrap-admin -- developer@example.com`.
 
 Admin phải bật xác thực hai lớp ở trang **Bảo mật** của web rồi mới dùng được khu quản trị. Mất điện thoại và cả mã dự phòng thì chạy `npm run identity:reset-two-factor -- developer@example.com`.
 

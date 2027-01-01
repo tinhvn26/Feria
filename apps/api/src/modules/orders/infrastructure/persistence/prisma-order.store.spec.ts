@@ -82,6 +82,8 @@ describe('Prisma order adapters', () => {
   });
 
   beforeEach(async () => {
+    await prisma.mediaUsage.deleteMany();
+    await prisma.mediaAsset.deleteMany();
     await prisma.orderLine.deleteMany();
     await prisma.order.deleteMany();
     await prisma.orderCheckout.deleteMany();
@@ -154,6 +156,34 @@ describe('Prisma order adapters', () => {
     expect(await store.findById('missing')).toBeNull();
   });
 
+  it('keeps the photos of its lines in use, once per order, and skips URLs that are not stored photos', async () => {
+    const stored = '44444444-4444-4444-8444-444444444444';
+    const deleted = '55555555-5555-4555-8555-555555555555';
+    const asset = { ownerId: 'owner', mimeType: 'image/png', byteSize: 1, width: 1, height: 1 };
+    await prisma.mediaAsset.createMany({
+      data: [
+        { ...asset, id: stored, storageKey: 'stored.png' },
+        { ...asset, id: deleted, storageKey: 'deleted.png', status: 'DELETED' },
+      ],
+    });
+    const url = (id: string) => `http://localhost:3000/media/assets/${id}/thumbnail`;
+    const lines = (first: string, second: string) => [
+      { ...line('v1'), imageUrl: first },
+      { ...line('v2'), imageUrl: second },
+    ];
+    await store.insertCheckout(checkout(), [
+      order('o-1', { lines: lines(url(stored), url(stored)) }),
+      order('o-2', { lines: lines(url(deleted), 'https://cdn.test/v2.webp') }),
+      order('o-3', { lines: lines(url('66666666-6666-4666-8666-666666666666'), url(stored)) }),
+    ]);
+    expect(
+      await prisma.mediaUsage.findMany({ orderBy: { resourceId: 'asc' } }),
+    ).toEqual([
+      { assetId: stored, kind: 'ORDER', resourceId: 'o-1' },
+      { assetId: stored, kind: 'ORDER', resourceId: 'o-3' },
+    ]);
+  });
+
   it('lists by buyer, shop, platform and status, newest first', async () => {
     await store.insertCheckout(checkout(), [
       order('o-1', {}, 0),
@@ -205,6 +235,19 @@ describe('Prisma order adapters', () => {
         ]),
       ),
     ).rejects.toThrow();
+    const returned = { status: 'RETURNED', returnedAt: t0 } as const;
+    for (const wrong of [
+      returned,
+      { ...returned, returnReason: '' },
+      { returnedAt: t0, returnReason: 'Khách không nhận' },
+    ])
+      await expect(
+        prisma.$transaction((tx) =>
+          new PrismaOrderStore(tx).insertCheckout(checkout(), [
+            order('o-1', wrong),
+          ]),
+        ),
+      ).rejects.toThrow();
     await store.insertCheckout(checkout(), [order('o-2')]);
     await expect(
       store.insertCheckout(checkout('co-2'), [

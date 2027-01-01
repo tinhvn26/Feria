@@ -22,7 +22,7 @@ PostgreSQL 18, 26 bảng, một database cho cả hệ thống. Mỗi bảng thu
 |---|---|
 | `Shop` | Tên, slug, chủ shop, trạng thái `ACTIVE`/`SUSPENDED` |
 | `MediaAsset` | Mỗi ảnh đã upload: shop, định dạng, kích thước, tên file trên đĩa |
-| `MediaUsage` | Ảnh nào đang được sản phẩm hoặc bản chờ duyệt nào dùng |
+| `MediaUsage` | Ảnh nào đang được sản phẩm, bản chờ duyệt hay đơn hàng nào dùng |
 
 ### Catalog
 
@@ -51,7 +51,7 @@ PostgreSQL 18, 26 bảng, một database cho cả hệ thống. Mỗi bảng thu
 |---|---|
 | `CartItem` | Mỗi dòng là một món trong giỏ của một người |
 | `OrderCheckout` | Một lần bấm đặt hàng, nhận ra nhau bằng `idempotencyKey` |
-| `Order` | Đơn của một shop trong lần đặt đó: trạng thái, tổng tiền, địa chỉ, mốc thời gian |
+| `Order` | Đơn của một shop trong lần đặt đó: trạng thái, tiền hàng, phí ship, địa chỉ, mốc thời gian |
 | `OrderLine` | Từng món trong đơn, chụp lại tên, ảnh, SKU và giá lúc mua |
 | `OrderReview` | Đánh giá của người mua cho một dòng hàng đã nhận |
 
@@ -91,3 +91,6 @@ Không dùng `db push`, `migrate reset`, và không xoá database để "sửa" 
 | `20261210000000_postgres_baseline` | Toàn bộ schema lúc chuyển từ SQLite sang PostgreSQL. Các migration SQLite trước đó đã bỏ (xem lại trong lịch sử git), và dữ liệu trong file SQLite cũ không được chuyển sang |
 | `20261224000000_cart` | Bảng `CartItem` |
 | `20261226000000_two_factor` | Bảng `TwoFactor` cho đăng nhập 2 lớp |
+| `20261231000000_media_cleanup` | Cột `MediaAsset.unusedSince`; ghi `MediaUsage` cho ảnh trong các đơn đã có |
+| `20270101000000_order_return` | Trạng thái `RETURNED` cho đơn và lượt giữ hàng, movement `RETURN`, cột `Order.returnReason` và `returnedAt` |
+| `20270101010000_order_shipping_fee` | Cột `Order.shippingFeeAmount`, đơn đã có là 0 |

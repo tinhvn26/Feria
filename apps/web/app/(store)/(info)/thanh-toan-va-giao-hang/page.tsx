@@ -1,24 +1,32 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { FREE_SHIPPING_FROM_AMOUNT, SHIPPING_FEE_AMOUNT } from "@feria/contracts";
 import { DocumentHeader, Section } from "@/features/policies/components/prose";
+import { formatVnd } from "@/shared/lib/money";
 
 export const metadata: Metadata = { title: "Thanh toán và giao hàng" };
 
 export default function PaymentShippingPage() {
   return (
     <>
-      <DocumentHeader title="Thanh toán và giao hàng" updated="02/12/2026" />
+      <DocumentHeader title="Thanh toán và giao hàng" updated="01/01/2027" />
 
       <Section title="1. Thanh toán">
         <ul>
           <li>Feria hiện chỉ nhận thanh toán bằng tiền mặt khi nhận hàng (COD). Chưa có thanh toán bằng thẻ hay ví điện tử.</li>
-          <li>Số tiền phải trả là tổng tiền hàng ghi trên đơn, tính bằng đồng Việt Nam.</li>
+          <li>Số tiền phải trả là tổng ghi trên đơn, gồm tiền hàng và phí vận chuyển, tính bằng đồng Việt Nam.</li>
           <li>Bạn trả tiền trực tiếp cho người giao hàng của shop khi nhận hàng.</li>
         </ul>
       </Section>
 
       <Section title="2. Phí vận chuyển">
-        <p>Miễn phí vận chuyển cho mọi đơn hàng.</p>
+        <ul>
+          <li>
+            Mỗi đơn {formatVnd(SHIPPING_FEE_AMOUNT)}, miễn phí khi tiền hàng của đơn từ {formatVnd(FREE_SHIPPING_FROM_AMOUNT)}.
+          </li>
+          <li>Đặt hàng từ nhiều shop thì mỗi shop là một đơn và tính phí riêng, vì mỗi shop tự giao hàng của mình.</li>
+          <li>Phí như nhau ở mọi địa chỉ và hiện rõ trước khi bạn bấm Đặt hàng.</li>
+        </ul>
       </Section>
 
       <Section title="3. Giao hàng">

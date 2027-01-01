@@ -2,7 +2,7 @@ import { ReservationStateError } from '../errors/inventory.errors.js';
 import { inventoryDate } from '../policies/inventory-input.policy.js';
 
 export type ReservationStatus =
-  'ACTIVE' | 'ALLOCATED' | 'SHIPPED' | 'RELEASED' | 'EXPIRED';
+  'ACTIVE' | 'ALLOCATED' | 'SHIPPED' | 'RETURNED' | 'RELEASED' | 'EXPIRED';
 
 export interface ReservationLine {
   stockId: string;
@@ -140,6 +140,21 @@ export class Reservation {
         now,
       ),
       shipped,
+    };
+  }
+
+  takeBack(now: Date): {
+    reservation: Reservation;
+    returned: readonly Readonly<ReservationLine>[];
+  } {
+    if (this.status === 'RETURNED') return { reservation: this, returned: [] };
+    if (this.status !== 'SHIPPED')
+      throw new ReservationStateError(
+        'Chỉ có thể nhận lại hàng của lượt giữ đã giao hết',
+      );
+    return {
+      reservation: this.change({ status: 'RETURNED' }, now),
+      returned: this.lines,
     };
   }
 

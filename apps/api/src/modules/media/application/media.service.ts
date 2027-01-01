@@ -3,7 +3,10 @@ import type {
   MediaAssets,
   ResolvedMediaAsset,
 } from '../contracts/media.api.js';
-import { MEDIA_MAX_BYTES } from '../domain/entities/media-asset.js';
+import {
+  MEDIA_MAX_BYTES,
+  MEDIA_UNUSED_KEEP_MS,
+} from '../domain/entities/media-asset.js';
 import type { MediaAsset } from '../domain/entities/media-asset.js';
 import {
   MediaForbiddenError,
@@ -22,6 +25,7 @@ import type {
 import { assertShopManageable } from '../../shops/contracts/shops.api.js';
 import { isUserRole } from '../../identity/contracts/identity.roles.js';
 
+const CLEANUP_BATCH = 500;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export class MediaService implements MediaAssets {
@@ -125,6 +129,25 @@ export class MediaService implements MediaAssets {
       if (!(await tx.markDeleted(id))) throw new MediaInUseError();
     });
     await this.storage.remove(asset.storageKey).catch(() => undefined);
+  }
+
+  /** Deletes photos that nothing has used for a week. One that fails is tried again on the next run. */
+  async removeUnused(): Promise<{ removed: number; failures: unknown[] }> {
+    const now = this.runtime.now();
+    const before = new Date(now.getTime() - MEDIA_UNUSED_KEEP_MS);
+    await this.assets.stampUnused(now);
+    const result = { removed: 0, failures: [] as unknown[] };
+    for (const { id, status, storageKey } of await this.assets.findUnused(before, CLEANUP_BATCH)) {
+      try {
+        if (status === 'READY' && !(await this.assets.run((tx) => tx.markDeleted(id, before)))) continue;
+        await this.storage.remove(storageKey);
+        await this.assets.markFilesRemoved(id);
+        result.removed++;
+      } catch (error) {
+        result.failures.push(error);
+      }
+    }
+    return result;
   }
 
   private async authorize(shopId: string | null, actor: MediaActor): Promise<void> {

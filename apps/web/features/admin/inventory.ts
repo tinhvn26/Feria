@@ -10,6 +10,7 @@ export const MOVEMENT_LABEL: Record<MovementType, string> = {
   RELEASE: "Trả lại",
   EXPIRE: "Hết hạn giữ",
   SHIP: "Giao hàng",
+  RETURN: "Khách không nhận",
 };
 
 /** Reads ?max=&shop=&page= leniently: anything the API would refuse is dropped. */

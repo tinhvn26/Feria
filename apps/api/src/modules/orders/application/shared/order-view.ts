@@ -9,6 +9,8 @@ export type OrderView = Omit<
   'reservationId' | 'updatedAt' | 'lines'
 > & {
   lines: Omit<OrderLine, 'productVersion'>[];
+  /** What the buyer pays on delivery: goods plus shipping. */
+  totalAmount: number;
 };
 
 export interface OrderPage {
@@ -28,6 +30,7 @@ export function toOrderView(order: Order): OrderView {
   } = order.toSnapshot();
   return {
     ...rest,
+    totalAmount: rest.subtotalAmount + rest.shippingFeeAmount,
     lines: lines.map(({ productVersion: _productVersion, ...line }) => line),
   };
 }

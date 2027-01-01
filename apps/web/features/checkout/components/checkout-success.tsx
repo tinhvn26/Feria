@@ -28,7 +28,7 @@ export async function CheckoutSuccess({ searchParams }: { searchParams: Promise<
                 <p className="text-zinc-600">{ORDER_STATUS_LABEL[order.status]}</p>
               </div>
               <div className="flex items-center gap-4">
-                <span className="font-semibold text-brand tabular-nums">{formatVnd(order.subtotalAmount)}</span>
+                <span className="font-semibold text-brand tabular-nums">{formatVnd(order.totalAmount)}</span>
                 <Link href={`/account/orders/${order.id}`} className="text-sm font-medium text-brand hover:underline">
                   Xem đơn
                 </Link>

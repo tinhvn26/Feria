@@ -293,6 +293,50 @@ describe('Orders', () => {
     expect(hidden.body.code).toBe('ORDER_NOT_FOUND');
   });
 
+  it('closes an order the recipient refused and puts the goods back', async () => {
+    const { shop, platform } = await place();
+    const act = (action: string, body: object, token = seller) =>
+      post(sellerOrders(`/${shop.id}/${action}`), token, body);
+    const reason = 'Khách không nhận hàng';
+    await act('confirm', { version: 0 }).expect(200);
+    const early = await act('return', { version: 1, reason }).expect(409);
+    expect(early.body.code).toBe('ORDER_STATE_CONFLICT');
+    await act('ship', { version: 1 }).expect(200);
+    await act('return', { version: 2 }).expect(400);
+    await act('return', { version: 2, reason: '  ' }).expect(400);
+    await act('return', { version: 2, reason }, other).expect(403);
+    await post(`/orders/${shop.id}/return`, buyer, { version: 2 }).expect(404);
+
+    const returned = await act('return', { version: 2, reason }).expect(200);
+    expect(returned.body).toMatchObject({
+      status: 'RETURNED',
+      returnReason: reason,
+      returnedAt: expect.any(String),
+      deliveredAt: null,
+    });
+    expect(await shopStock()).toMatchObject({ onHand: 10, reserved: 0 });
+    const seen = await get(`/orders/${shop.id}`, buyer).expect(200);
+    expect(seen.body.returnReason).toBe(reason);
+    const found = await get('/orders?status=RETURNED', buyer).expect(200);
+    expect(found.body.items.map((o: OrderBody) => o.id)).toEqual([shop.id]);
+    await post(`/orders/${shop.id}/reviews`, buyer, {
+      variantId: shopVariant,
+      rating: 1,
+    }).expect(409);
+
+    for (const [action, version] of [
+      ['confirm', 0],
+      ['ship', 1],
+    ] as const)
+      await post(`/admin/orders/${platform.id}/${action}`, admin, {
+        version,
+      }).expect(200);
+    await post(`/admin/orders/${platform.id}/return`, admin, {
+      version: 2,
+      reason,
+    }).expect(200);
+  });
+
   it('lets the buyer review delivered lines once and lists them publicly', async () => {
     const { shop } = await place();
     const review = (body: object, token = buyer) =>
@@ -385,6 +429,16 @@ describe('Orders', () => {
     expect(summary.body.byStatus.PLACED).toBeGreaterThanOrEqual(2);
     await get('/admin/orders/summary?days=91', admin).expect(400);
     await get('/admin/orders/summary', buyer).expect(403);
+  });
+
+  it("shows a shop's owner its own numbers, and nobody else", async () => {
+    await place();
+    const summary = await get(sellerOrders('/summary?days=7'), seller).expect(200);
+    expect(summary.body.days).toHaveLength(7);
+    expect(summary.body.days.at(-1).placed).toBe(1);
+    expect(summary.body.byStatus.PLACED).toBe(1);
+    await get(sellerOrders('/summary?days=91'), seller).expect(400);
+    await get(sellerOrders('/summary'), other).expect(403);
   });
 
   it('rejects a stale version', async () => {

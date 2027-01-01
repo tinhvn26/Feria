@@ -4,9 +4,11 @@ import {
   createTestDatabase,
   type TestDatabase,
 } from '../../../../../test/support/database.js';
+import type { Prisma } from '../../../../platform/database/generated/client.js';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import { OrderSummaryService } from '../../application/summary/order-summary.service.js';
 import { OrderAccessDeniedError } from '../../domain/errors/order.errors.js';
+import { ShopAccessDeniedError } from '../../../shops/contracts/shops.api.js';
 import { PrismaOrderSummaryReader } from './prisma-order-summary.reader.js';
 
 describe('Order summary', () => {
@@ -15,15 +17,20 @@ describe('Order summary', () => {
   let service: OrderSummaryService;
   const now = new Date('2026-12-03T10:00:00.000Z');
   const admin = { userId: 'admin', role: 'ADMIN' as const };
+  const all = { kind: 'admin' } as const;
+  const mine = { kind: 'shop', shopId: 'mine' } as const;
+  const requireManageable = vi.fn(async (_shopId: string) => undefined);
 
   beforeAll(async () => {
     database = await createTestDatabase();
     vi.stubEnv('DATABASE_URL', database.url);
     prisma = new PrismaService();
     await prisma.$connect();
-    service = new OrderSummaryService(new PrismaOrderSummaryReader(prisma), {
-      now: () => now,
-    });
+    service = new OrderSummaryService(
+      new PrismaOrderSummaryReader(prisma),
+      { requireManageable, assertSellable: async () => undefined },
+      { now: () => now },
+    );
     await prisma.user.create({
       data: {
         id: 'buyer',
@@ -33,6 +40,10 @@ describe('Order summary', () => {
         role: 'CUSTOMER',
       },
     });
+    for (const id of ['mine', 'theirs'])
+      await prisma.shop.create({
+        data: { id, name: id, slug: id, ownerId: 'buyer' },
+      });
     await prisma.orderCheckout.create({
       data: {
         id: 'co',
@@ -41,7 +52,12 @@ describe('Order summary', () => {
         requestHash: 'h',
       },
     });
-    const order = (id: string, createdAt: string, deliveredAt?: string) =>
+    const order = (
+      id: string,
+      createdAt: string,
+      deliveredAt?: string,
+      changes: Partial<Prisma.OrderUncheckedCreateInput> = {},
+    ) =>
       prisma.order.create({
         data: {
           id,
@@ -59,13 +75,25 @@ describe('Order summary', () => {
             shippedAt: new Date(createdAt),
             deliveredAt: new Date(deliveredAt),
           }),
+          ...changes,
         },
       });
     // 17:00 UTC is midnight in Vietnam.
     await order('before', '2026-11-30T16:59:59.999Z');
-    await order('first', '2026-11-30T17:00:00.000Z');
-    await order('late', '2026-12-01T16:59:59.999Z', '2026-12-02T17:00:00.000Z');
-    await order('old', '2026-11-01T00:00:00.000Z', '2026-12-03T05:00:00.000Z');
+    await order('first', '2026-11-30T17:00:00.000Z', undefined, {
+      shopId: 'theirs',
+    });
+    await order('late', '2026-12-01T16:59:59.999Z', '2026-12-02T17:00:00.000Z', {
+      shopId: 'mine',
+    });
+    await order('old', '2026-11-01T00:00:00.000Z', '2026-12-03T05:00:00.000Z', {
+      shopId: 'theirs',
+    });
+    await order('refused', '2026-11-01T00:00:00.000Z', undefined, {
+      status: 'RETURNED',
+      returnReason: 'Khách không nhận',
+      returnedAt: new Date('2026-12-03T05:00:00.000Z'),
+    });
   });
 
   afterAll(async () => {
@@ -75,7 +103,7 @@ describe('Order summary', () => {
   });
 
   it('counts orders by the Vietnamese day and money by the delivery day', async () => {
-    expect(await service.summary(3, admin)).toEqual({
+    expect(await service.summary(all, 3, admin)).toEqual({
       days: [
         { date: '2026-12-01', placed: 2, delivered: 0, revenueAmount: 0 },
         { date: '2026-12-02', placed: 0, delivered: 0, revenueAmount: 0 },
@@ -92,13 +120,36 @@ describe('Order summary', () => {
         SHIPPED: 0,
         DELIVERED: 2,
         CANCELLED: 0,
+        RETURNED: 1,
       },
     });
   });
 
-  it('is for administrators only', async () => {
-    await expect(
-      service.summary(3, { userId: 'buyer', role: 'CUSTOMER' }),
-    ).rejects.toBeInstanceOf(OrderAccessDeniedError);
+  it("gives a seller the shop's own orders only", async () => {
+    const seller = { userId: 'buyer', role: 'CUSTOMER' as const };
+    const summary = await service.summary(mine, 3, seller);
+    expect(requireManageable).toHaveBeenLastCalledWith('mine', seller);
+    expect(summary.days).toEqual([
+      { date: '2026-12-01', placed: 1, delivered: 0, revenueAmount: 0 },
+      { date: '2026-12-02', placed: 0, delivered: 0, revenueAmount: 0 },
+      {
+        date: '2026-12-03',
+        placed: 0,
+        delivered: 1,
+        revenueAmount: 2_000_000_000,
+      },
+    ]);
+    expect(summary.byStatus).toMatchObject({ PLACED: 0, DELIVERED: 1, RETURNED: 0 });
+  });
+
+  it('keeps the whole marketplace for administrators and a shop for its owner', async () => {
+    const stranger = { userId: 'x', role: 'CUSTOMER' as const };
+    await expect(service.summary(all, 3, stranger)).rejects.toBeInstanceOf(
+      OrderAccessDeniedError,
+    );
+    requireManageable.mockRejectedValueOnce(new ShopAccessDeniedError());
+    await expect(service.summary(mine, 3, stranger)).rejects.toBeInstanceOf(
+      ShopAccessDeniedError,
+    );
   });
 });

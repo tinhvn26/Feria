@@ -13,6 +13,7 @@ const STATUSES: readonly OrderStatus[] = [
   'SHIPPED',
   'DELIVERED',
   'CANCELLED',
+  'RETURNED',
 ];
 
 function fail(message: string): never {
@@ -79,9 +80,12 @@ export function orderNote(value: unknown): string | null {
   return text(value, 'note', 0, 500) || null;
 }
 
-export function cancelReason(value: unknown, required: boolean) {
-  const reason = text(value ?? '', 'reason', required ? 1 : 0, 200);
-  return reason || null;
+export function cancelReason(value: unknown): string | null {
+  return text(value ?? '', 'reason', 0, 200) || null;
+}
+
+export function requiredReason(value: unknown): string {
+  return text(value ?? '', 'reason', 1, 200);
 }
 
 export function idempotencyKey(value: unknown): string {

@@ -17,6 +17,7 @@ flowchart TD
   orders --> cart
   orders --> inventory
   orders --> catalog
+  orders --> media
   orders --> shops
   cart --> catalog
   inventory --> catalog

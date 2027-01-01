@@ -63,12 +63,12 @@ Stock: `{id, warehouseId, variantId, onHand, reserved, available, version, updat
   - Điều chỉnh phải gửi `version` đang có của stock; sai version trả 409 `INVENTORY_STALE_VERSION`.
   - Không thể làm `onHand` thấp hơn số đang giữ (`reserved`): trả 409 `INSUFFICIENT_STOCK`.
   - Chuyển kho cũng tuân theo quy tắc đó, và hai kho phải khác nhau.
-- **Lịch sử:** mỗi thay đổi ghi thêm một dòng movement (`RECEIPT`, `ADJUSTMENT`, `TRANSFER_OUT`/`TRANSFER_IN` dùng chung `transferId`, `RESERVE`, `RELEASE`, `EXPIRE`, `SHIP`). Movement không bao giờ bị sửa.
+- **Lịch sử:** mỗi thay đổi ghi thêm một dòng movement (`RECEIPT`, `ADJUSTMENT`, `TRANSFER_OUT`/`TRANSFER_IN` dùng chung `transferId`, `RESERVE`, `RELEASE`, `EXPIRE`, `SHIP`, `RETURN`). Movement không bao giờ bị sửa.
 - **Shop bị SUSPENDED:** không đọc và không sửa được inventory của shop đó (409 `SHOP_UNAVAILABLE`), vì quy tắc của Shops áp dụng cho mọi thao tác quản lý shop.
 
 ## Giữ hàng (contract cho Orders)
 
-Token `INVENTORY_RESERVATIONS`, import từ `inventory/contracts/inventory.api.ts`. Chưa có endpoint HTTP cho các thao tác này. Module [Orders](./orders.md) là bên gọi: `reserve` qua token này (cả `release` khi trùng `idempotencyKey` với một checkout đã lưu), còn `get`, `confirm`, `ship`, `release` chạy trong transaction của order qua `reservationsInTransaction(tx)` (`inventory/contracts/inventory.persistence.ts`), cùng quy tắc nhưng không tự thử lại.
+Token `INVENTORY_RESERVATIONS`, import từ `inventory/contracts/inventory.api.ts`. Chưa có endpoint HTTP cho các thao tác này. Module [Orders](./orders.md) là bên gọi: `reserve` qua token này (cả `release` khi trùng `idempotencyKey` với một checkout đã lưu), còn `get`, `confirm`, `ship`, `takeBack`, `release` chạy trong transaction của order qua `reservationsInTransaction(tx)` (`inventory/contracts/inventory.persistence.ts`), cùng quy tắc nhưng không tự thử lại.
 
 - **`reserve({idempotencyKey, reference, lines:[{variantId, quantity}]})`:**
   - Nhận 1–100 variant khác nhau, mỗi dòng số lượng 1–999.
@@ -83,6 +83,7 @@ Token `INVENTORY_RESERVATIONS`, import từ `inventory/contracts/inventory.api.t
   - Xuất phần hàng của một kho: `onHand` và `reserved` cùng giảm.
   - Khi mọi kho đã xuất, trạng thái thành `SHIPPED`.
   - Chỉ dùng được sau `confirm`.
+- **`takeBack(id)`:** hàng đã giao đi quay về (khách không nhận). Chỉ dùng được khi `SHIPPED`: cộng `onHand` lại đúng các kho đã xuất, ghi movement `RETURN`, và chuyển sang `RETURNED`. Gọi lại an toàn. Kho đã ngừng dùng vẫn nhận lại hàng của nó.
 - **`release(id, { refuseIfShipped? })`:** trả lại phần chưa xuất và chuyển sang `RELEASED`. Gọi lại an toàn. Với `refuseIfShipped: true`, nếu đã có kho nào xuất thì trả `INVALID_RESERVATION_STATE` và không trả hàng; kiểm tra nằm trong cùng transaction với việc trả hàng (Orders dùng khi huỷ).
 - **Hết hạn:** worker chạy mỗi `INVENTORY_EXPIRY_SWEEP_MS` (mặc định 30 giây), chuyển reservation `ACTIVE` quá hạn sang `EXPIRED` và trả hàng lại kho.
 - **Kết quả:** `{reservationId, reference, status, expiresAt, allocations:[{variantId, warehouseId, quantity, shipped}]}`.

@@ -121,7 +121,6 @@ export async function uploadProductImage(_state: FormState, form: FormData): Pro
   upload.set("file", file);
   const asset = await api<{ id: string; url: string }>("/media/assets", { method: "POST", body: upload });
   if (!asset.ok) return { error: sellerErrorMessage(asset) };
-  // shortcut: when saving the product fails, the uploaded file stays unused in Media; delete it there once storage costs money.
   return saveImages(product, [...images, { assetId: asset.data.id, url: asset.data.url, alt: "" }], "Đã thêm ảnh.");
 }
 

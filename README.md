@@ -101,8 +101,8 @@ Lúc mới cài, sàn chưa có sản phẩm nào: [tạo quản trị viên đ�
 | Đã chạy được | Chưa có |
 |---|---|
 | Tìm kiếm, lọc, giỏ hàng, đặt hàng nhiều shop | Thanh toán online |
-| Theo dõi, huỷ đơn, đánh giá | Phí ship, mã giảm giá |
-| Kênh người bán: sản phẩm, kho, đơn hàng | Thông báo khi đơn đổi trạng thái |
+| Theo dõi, huỷ đơn, đánh giá | Mã giảm giá |
+| Kênh người bán: sản phẩm, kho, đơn hàng, thống kê | Thông báo khi đơn đổi trạng thái |
 | Trang quản trị, đăng nhập hai lớp | Giao diện cho hàng của chính Feria |
 
 Dự định tiếp theo: [docs/arch/roadmap.md](docs/arch/roadmap.md).

@@ -4,6 +4,7 @@ import type {
   Order,
   OrderPage,
   OrderStatus,
+  OrderSummary,
   ProductStatus,
   SellerProductPage,
   SellerProductState,
@@ -52,6 +53,10 @@ export function listShopOrders(shopId: string, query: { status?: OrderStatus; pa
   const params = new URLSearchParams({ page: String(query.page), limit: String(query.limit) });
   if (query.status) params.set("status", query.status);
   return api<OrderPage>(`/seller/shops/${shopId}/orders?${params}`);
+}
+
+export function shopSummary(shopId: string, days: number): Promise<ApiResult<OrderSummary>> {
+  return api<OrderSummary>(`/seller/shops/${shopId}/orders/summary?days=${days}`);
 }
 
 /** null when the order does not exist or belongs to another shop (the API answers 404 for both). */

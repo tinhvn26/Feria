@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { Prisma } from '../../../../platform/database/generated/client.js';
 import type { PrismaService } from '../../../../platform/database/prisma.service.js';
+import { holdMediaUrls } from '../../../media/contracts/media.persistence.js';
 import type {
   OrderCheckoutRecord,
   OrderListQuery,
@@ -39,6 +40,7 @@ function toOrder(row: OrderRow): Order {
       productVersion: line.productVersion,
     })),
     subtotalAmount: row.subtotalAmount,
+    shippingFeeAmount: row.shippingFeeAmount,
     currency: 'VND',
     shippingAddress: {
       recipientName: row.recipientName,
@@ -48,6 +50,7 @@ function toOrder(row: OrderRow): Order {
     note: row.note,
     cancelReason: row.cancelReason,
     cancelledBy: row.cancelledBy as OrderCanceller | null,
+    returnReason: row.returnReason,
     version: row.version,
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
@@ -55,6 +58,7 @@ function toOrder(row: OrderRow): Order {
     shippedAt: row.shippedAt,
     deliveredAt: row.deliveredAt,
     cancelledAt: row.cancelledAt,
+    returnedAt: row.returnedAt,
   });
 }
 
@@ -73,7 +77,7 @@ export class PrismaOrderStore implements OrderStore {
 
   async insertCheckout(checkout: OrderCheckoutRecord, orders: Order[]) {
     await this.db.orderCheckout.create({ data: checkout });
-    for (const order of orders.map((placed) => placed.toSnapshot()))
+    for (const order of orders.map((placed) => placed.toSnapshot())) {
       await this.db.order.create({
         data: {
           id: order.id,
@@ -83,11 +87,13 @@ export class PrismaOrderStore implements OrderStore {
           status: order.status,
           reservationId: order.reservationId,
           subtotalAmount: order.subtotalAmount,
+          shippingFeeAmount: order.shippingFeeAmount,
           currency: order.currency,
           ...order.shippingAddress,
           note: order.note,
           cancelReason: order.cancelReason,
           cancelledBy: order.cancelledBy,
+          returnReason: order.returnReason,
           version: order.version,
           createdAt: order.createdAt,
           updatedAt: order.updatedAt,
@@ -95,6 +101,7 @@ export class PrismaOrderStore implements OrderStore {
           shippedAt: order.shippedAt,
           deliveredAt: order.deliveredAt,
           cancelledAt: order.cancelledAt,
+          returnedAt: order.returnedAt,
           lines: {
             create: order.lines.map((line, position) => ({
               ...line,
@@ -104,6 +111,12 @@ export class PrismaOrderStore implements OrderStore {
           },
         },
       });
+      await holdMediaUrls(this.db, {
+        urls: order.lines.map((line) => line.imageUrl),
+        kind: 'ORDER',
+        resourceId: order.id,
+      });
+    }
   }
 
   async findById(id: string) {
@@ -144,11 +157,13 @@ export class PrismaOrderStore implements OrderStore {
         status: order.status,
         cancelReason: order.cancelReason,
         cancelledBy: order.cancelledBy,
+        returnReason: order.returnReason,
         updatedAt: order.updatedAt,
         confirmedAt: order.confirmedAt,
         shippedAt: order.shippedAt,
         deliveredAt: order.deliveredAt,
         cancelledAt: order.cancelledAt,
+        returnedAt: order.returnedAt,
         version: { increment: 1 },
       },
     });

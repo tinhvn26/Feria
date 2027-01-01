@@ -16,6 +16,7 @@ const STATUSES: readonly string[] = [
   'ACTIVE',
   'ALLOCATED',
   'SHIPPED',
+  'RETURNED',
   'RELEASED',
   'EXPIRED',
 ] satisfies ReservationStatus[];

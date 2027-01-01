@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { OrderValidationError } from '../errors/order.errors.js';
 import {
   cancelReason,
+  requiredReason,
   checkoutLines,
   idempotencyKey,
   orderNote,
@@ -55,8 +56,8 @@ describe('order input policy', () => {
   });
 
   it('requires a cancel reason only when asked', () => {
-    bad(() => cancelReason('', true));
-    expect(cancelReason(undefined, false)).toBeNull();
+    bad(() => requiredReason(''));
+    expect(cancelReason(undefined)).toBeNull();
   });
 
   it('validates the idempotency key', () => {

@@ -78,9 +78,9 @@ const clock = { now: () => new Date() };
     { provide: ORDER_SUMMARY, useClass: PrismaOrderSummaryReader },
     {
       provide: OrderSummaryService,
-      inject: [ORDER_SUMMARY],
-      useFactory: (reader: OrderSummaryReader) =>
-        new OrderSummaryService(reader, clock),
+      inject: [ORDER_SUMMARY, SHOP_ACCESS],
+      useFactory: (reader: OrderSummaryReader, shops: ShopAccess) =>
+        new OrderSummaryService(reader, shops, clock),
     },
     OrdersExceptionFilter,
   ],

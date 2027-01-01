@@ -145,6 +145,8 @@ describe('OrderCheckoutService', () => {
       buyerId: 'buyer-1',
       status: 'PLACED',
       subtotalAmount: 400,
+      shippingFeeAmount: 30_000,
+      totalAmount: 30_400,
       note: 'Giao giờ hành chính',
       shippingAddress: { recipientName: 'Nguyễn Văn An' },
       version: 0,

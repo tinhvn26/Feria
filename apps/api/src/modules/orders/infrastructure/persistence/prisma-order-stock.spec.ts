@@ -22,10 +22,8 @@ import { InventoryReservationService } from '../../../inventory/application/rese
 import { PrismaInventoryUnitOfWork } from '../../../inventory/infrastructure/persistence/prisma-inventory-unit-of-work.js';
 import { OrderBuyerService } from '../../application/buyer/order-buyer.service.js';
 import { OrderCheckoutService } from '../../application/checkout/order-checkout.service.js';
-import {
-  OrderFulfilmentService,
-  type FulfilmentScope,
-} from '../../application/fulfilment/order-fulfilment.service.js';
+import { OrderFulfilmentService } from '../../application/fulfilment/order-fulfilment.service.js';
+import type { FulfilmentScope } from '../../application/shared/fulfilment-scope.js';
 import {
   OrderOutOfStockError,
   OrderVersionConflictError,
@@ -413,6 +411,75 @@ describe('Orders and stock in one transaction', () => {
     expect(
       await prisma.inventoryMovement.count({ where: { type: 'SHIP' } }),
     ).toBe(0);
+  }, 30_000);
+
+  it('puts a refused parcel back in the warehouses it left', async () => {
+    await stock('v1', 'wa', 2);
+    await stock('v1', 'wb', 5);
+    const { orders } = await place([{ variantId: 'v1', quantity: 3 }]);
+    const [{ id }] = orders;
+    await fulfilment.confirm(shop, id, { version: 0 }, seller);
+    await fulfilment.ship(shop, id, { version: 1 }, seller);
+    const onHand = async () =>
+      (
+        await prisma.inventoryStock.findMany({ orderBy: { warehouseId: 'asc' } })
+      ).map((row) => [row.warehouseId, row.onHand, row.reserved]);
+    const shipped = await onHand();
+    expect(shipped.reduce((sum, [, count]) => sum + Number(count), 0)).toBe(4);
+    const takeBack = () =>
+      fulfilment.takeBack(
+        shop,
+        id,
+        { version: 2, reason: 'Khách không nhận' },
+        seller,
+      );
+
+    const undo = await database.failWrites('Order', 'UPDATE');
+    try {
+      await expect(takeBack()).rejects.toThrow();
+    } finally {
+      await undo();
+    }
+    expect(await statuses(id)).toBe('SHIPPED/SHIPPED');
+    expect(await onHand()).toEqual(shipped);
+
+    const returned = await takeBack();
+    expect(await takeBack()).toEqual(returned);
+
+    expect(returned).toMatchObject({
+      status: 'RETURNED',
+      returnReason: 'Khách không nhận',
+    });
+    expect(await statuses(id)).toBe('RETURNED/RETURNED');
+    expect(await onHand()).toEqual([
+      ['wa', 2, 0],
+      ['wb', 5, 0],
+    ]);
+    const movements = await prisma.inventoryMovement.findMany({
+      where: { type: 'RETURN' },
+    });
+    expect(movements).toHaveLength(2);
+    expect(movements.reduce((sum, row) => sum + row.onHandDelta, 0)).toBe(3);
+  }, 30_000);
+
+  it('keeps the order and its stock in step when a return races a delivery', async () => {
+    await stock('v1', 'wa', 100);
+    for (let round = 0; round < 10; round++) {
+      const { orders } = await place(undefined, `checkout-key-${round}`);
+      const [{ id }] = orders;
+      await fulfilment.confirm(shop, id, { version: 0 }, seller);
+      await fulfilment.ship(shop, id, { version: 1 }, seller);
+
+      expectOneWinner(
+        await Promise.allSettled([
+          fulfilment.takeBack(shop, id, { version: 2, reason: 'Lỗi' }, seller),
+          fulfilment.deliver(shop, id, { version: 2 }, seller),
+        ]),
+      );
+      expect(['RETURNED/RETURNED', 'DELIVERED/SHIPPED']).toContain(
+        await statuses(id),
+      );
+    }
   }, 30_000);
 
   it('places and ships a 100-line order from two warehouses', async () => {

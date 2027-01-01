@@ -93,6 +93,13 @@ export class FakeReservations implements InventoryReservations {
     });
   }
 
+  async takeBack(reservationId: string): Promise<ReservationResult> {
+    this.calls.push(`takeBack:${reservationId}`);
+    const reservation = await this.get(reservationId);
+    if (reservation.status !== 'SHIPPED') throw new ReservationStateError();
+    return this.put({ ...reservation, status: 'RETURNED' });
+  }
+
   async expireDue(): Promise<number> {
     return 0;
   }

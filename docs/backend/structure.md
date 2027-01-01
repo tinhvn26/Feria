@@ -39,7 +39,7 @@ identity/
 │   └── types/                        # user-role (ADMIN/EMPLOYER/CUSTOMER), user-status, account-action-purpose
 ├── application/
 │   ├── auth/                         # AuthService: register, login, refresh, logout; input, tokens
-│   ├── users/                        # UsersService (hồ sơ, credential, xoá), AdminUsersService (luật admin), BootstrapAdminService,
+│   ├── users/                        # UsersService (hồ sơ, credential, xoá), AdminUsersService (luật admin), BootstrapAdminService và FirstAdminAccountService (admin đầu tiên),
 │   │                                 # administrator-guard (giữ admin cuối, dùng chung); record/result
 │   ├── account-actions/              # AccountActionsService: xác minh, reset OTP, đổi email
 │   ├── two-factor/                   # TwoFactorService: bật, tắt, kiểm tra mã lúc đăng nhập
@@ -111,13 +111,15 @@ catalog/
 
 ```text
 media/
+├── media.worker.module.ts            # MediaCleanupWorker
 ├── contracts/media.api.ts            # MEDIA_ASSETS: resolveForShop; lỗi
-├── contracts/media.persistence.ts    # bindMediaUsages, releaseMediaUsages cho adapter module khác
+├── contracts/media.persistence.ts    # bindMediaUsages, releaseMediaUsages, holdMediaUrls cho adapter module khác
 ├── domain/                           # entities/media-asset.ts, errors/
 ├── application/                      # media.service.ts, ports/media.ports.ts
 ├── infrastructure/
 │   ├── persistence/                  # prisma-media.repository.ts, media-usage.persistence.ts
 │   ├── storage/                      # local-media.storage.ts
+│   ├── jobs/                         # media-cleanup.worker.ts
 │   └── image/                        # sharp-image.processor.ts
 └── presentation/http/                # controllers, filters
 ```
@@ -167,13 +169,14 @@ orders/
 ├── orders.module.ts                  # Wiring; dùng CATALOG_PRICING, INVENTORY_RESERVATIONS, SHOP_ACCESS (chưa có contracts/)
 ├── domain/
 │   ├── entities/                     # order.ts (class, máy trạng thái), order-review.ts (đánh giá, che tên người mua)
-│   ├── policies/order-input.policy.ts   # Validate input
+│   ├── policies/                     # Validate input, phí ship, khoảng ngày của thống kê
 │   └── errors/
 ├── application/
 │   ├── checkout/                     # Đặt hàng: báo giá, giữ hàng, tách đơn theo shop, idempotency
 │   ├── buyer/ · fulfilment/          # Người mua (xem, huỷ); chủ shop/ADMIN (confirm, ship, deliver, huỷ)
 │   ├── reviews/                      # Đánh giá sản phẩm sau khi nhận hàng
-│   ├── shared/                       # order-transition (đổi đơn và hàng giữ cùng lúc), đổi lỗi Catalog/Inventory, view
+│   ├── summary/                      # Thống kê: toàn sàn cho ADMIN, riêng shop cho chủ shop
+│   ├── shared/                       # order-transition (đổi đơn và hàng giữ cùng lúc), fulfilment-scope (shop hay cả sàn), đổi lỗi Catalog/Inventory, view
 │   └── ports/order-unit-of-work.ts   # Unit of work, store, access reader, actor
 ├── infrastructure/persistence/       # prisma-order.store.ts, prisma-order-review.store.ts, prisma-order-unit-of-work.ts
 └── presentation/http/                # orders, seller-orders, admin-orders, reviews controller; dto/{orders,reviews}, decorator, filter

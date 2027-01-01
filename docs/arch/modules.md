@@ -24,11 +24,11 @@
 | Catalog | Identity, Shops, Media |
 | Inventory | Identity, Shops, Catalog |
 | Cart | Identity, Catalog |
-| Orders | Identity, Shops, Catalog, Inventory, Cart |
+| Orders | Identity, Shops, Catalog, Media, Inventory, Cart |
 
 Không được có phụ thuộc vòng. Vì vậy Catalog không import Inventory, và trạng thái còn/hết hàng là một endpoint riêng của Inventory. Không module nào import Orders.
 
-`app.module.ts` chỉ ghép module, không chứa logic. Inventory tách wiring thành ba file dùng chung application/domain: `inventory.module.ts` (lõi), `inventory.http.module.ts` (controller) và `inventory.worker.module.ts` (worker).
+`app.module.ts` chỉ ghép module, không chứa logic. Inventory tách wiring thành ba file dùng chung application/domain: `inventory.module.ts` (lõi), `inventory.http.module.ts` (controller) và `inventory.worker.module.ts` (worker). Worker dọn ảnh nằm ở `media.worker.module.ts`.
 
 ## 3. Contract hiện có
 
@@ -40,8 +40,8 @@ Module khác chỉ được gọi qua thư mục `contracts/`.
 | `identity.roles.ts` | Identity | `USER_ROLES`, `UserRole`, `isUserRole`: danh sách role duy nhất, không viết tay ở module khác |
 | `identity.persistence.ts` | Identity | `findActiveAccount`, `lockAccount`, `activeAccountWhere`, `activeAccountIdsSql`: kiểm tra tài khoản trong transaction của module khác |
 | `shops.persistence.ts` | Shops | `findShopState`, `sellableShopWhere`, `sellableShopIdsSql`, `findShopNames`: kiểm tra shop trong transaction, lọc shop còn bán, đọc tên shop |
-| `media.persistence.ts` | Media | `bindMediaUsages`, `releaseMediaUsages`: ghi ảnh đang được dùng trong transaction của module khác |
-| `inventory.persistence.ts` | Inventory | `reservationsInTransaction`: đọc, xác nhận, xuất, huỷ hàng giữ trong transaction của module khác |
+| `media.persistence.ts` | Media | `bindMediaUsages`, `releaseMediaUsages`, `holdMediaUrls` (cho đơn hàng, chỉ có URL ảnh): ghi ảnh đang được dùng trong transaction của module khác |
+| `inventory.persistence.ts` | Inventory | `reservationsInTransaction`: đọc, xác nhận, xuất, nhận lại, huỷ hàng giữ trong transaction của module khác |
 | `cart.persistence.ts` | Cart | `removeCartLines`: xoá các món vừa mua khỏi giỏ trong transaction lưu đơn |
 | `SHOP_ACCESS` | Shops | `requireManageable`, `assertSellable` |
 | `shops.api.ts` | Shops | `assertShopManageable`, `mayManageShop`: luật quyền shop duy nhất, không viết tay ở module khác |
@@ -49,9 +49,9 @@ Module khác chỉ được gọi qua thư mục `contracts/`.
 | `CATALOG_PRICING` | Catalog | Báo giá hiện tại theo variant |
 | `CATALOG_VARIANTS` | Catalog | Cho biết variant thuộc shop nào |
 | `CATALOG_LISTINGS` | Catalog | Tên, ảnh, shop, giá hiện tại của variant và nó còn bán không, kể cả variant đã ngừng bán |
-| `INVENTORY_RESERVATIONS` | Inventory | Giữ, đọc (`get`), xác nhận, xuất, huỷ hàng (`release`, tuỳ chọn `refuseIfShipped`) |
+| `INVENTORY_RESERVATIONS` | Inventory | Giữ, đọc (`get`), xác nhận, xuất, nhận lại hàng đã xuất (`takeBack`), huỷ hàng (`release`, tuỳ chọn `refuseIfShipped`) |
 
-Các file `contracts/*.persistence.ts` chỉ dành cho tầng `infrastructure/` của module khác, vì chúng nhận `Prisma.TransactionClient`. Nhờ đó Catalog và Media không đọc thẳng bảng `User`, `Shop`, `MediaAsset`, `MediaUsage`: module sở hữu bảng viết truy vấn và luật, module gọi chỉ truyền transaction của mình vào.
+Các file `contracts/*.persistence.ts` chỉ dành cho tầng `infrastructure/` của module khác, vì chúng nhận `Prisma.TransactionClient`. Nhờ đó Catalog, Orders và Media không đọc thẳng bảng `User`, `Shop`, `MediaAsset`, `MediaUsage`: module sở hữu bảng viết truy vấn và luật, module gọi chỉ truyền transaction của mình vào.
 
 Có ba chỗ **chỉ đọc** mà đi thẳng vào bảng của module khác:
 

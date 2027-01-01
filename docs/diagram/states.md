@@ -10,13 +10,15 @@ stateDiagram-v2
   PLACED --> CONFIRMED : shop xác nhận
   CONFIRMED --> SHIPPED : shop giao, hàng rời kho
   SHIPPED --> DELIVERED : shop đánh dấu đã giao
+  SHIPPED --> RETURNED : khách không nhận, hàng về kho
   PLACED --> CANCELLED : người mua, shop hoặc admin huỷ
   CONFIRMED --> CANCELLED : shop hoặc admin huỷ
   DELIVERED --> [*]
   CANCELLED --> [*]
+  RETURNED --> [*]
 ```
 
-Admin làm được mọi việc của shop. Huỷ đơn thì hàng quay về kho. Đơn đã `SHIPPED` không huỷ được. Đơn `DELIVERED` mới được đánh giá.
+Admin làm được mọi việc của shop. Huỷ đơn thì hàng quay về kho. Đơn đã `SHIPPED` không huỷ được: khách không nhận thì shop báo giao không thành công, kèm lý do. Đơn `DELIVERED` mới được đánh giá.
 
 ## Lượt giữ hàng
 
@@ -30,7 +32,9 @@ stateDiagram-v2
   ACTIVE --> RELEASED : đặt hàng lỗi
   ALLOCATED --> SHIPPED : đã xuất hết các kho
   ALLOCATED --> RELEASED : huỷ đơn
+  SHIPPED --> RETURNED : khách không nhận, hàng về đúng kho cũ
   SHIPPED --> [*]
+  RETURNED --> [*]
   RELEASED --> [*]
   EXPIRED --> [*]
 ```

@@ -59,6 +59,6 @@ function mediaBaseUrl(): string {
     { provide: MEDIA_ASSETS, useExisting: MediaService },
     MediaExceptionFilter,
   ],
-  exports: [MEDIA_ASSETS],
+  exports: [MEDIA_ASSETS, MediaService],
 })
 export class MediaModule {}

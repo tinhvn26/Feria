@@ -2,7 +2,7 @@
 
 import { useState, type KeyboardEvent, type PointerEvent } from "react";
 import { formatVnd } from "@/shared/lib/money";
-import { axisMax, compactNumber, shortDay } from "../overview";
+import { axisMax, compactNumber, shortDay } from "../summary";
 
 export function DailyChart({ title, unit, points }: { title: string; unit: "vnd" | "order"; points: { date: string; value: number }[] }) {
   const [active, setActive] = useState<number | null>(null);

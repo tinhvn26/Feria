@@ -120,7 +120,7 @@ Luật nằm ở `AccountActionsService`, `account-action.policy.ts` và entity 
 
 ## Quản trị
 
-- **Admin đầu tiên:** chạy `npm run identity:bootstrap-admin -- email@example.com`. Lệnh chỉ nâng quyền một tài khoản đang hoạt động khi chưa có admin nào, không tạo tài khoản; đăng nhập lại sau đó và [bật xác thực hai lớp](#xác-thực-hai-lớp).
+- **Admin đầu tiên:** điền `ADMIN_EMAIL`, `ADMIN_PASSWORD` trong `.env` rồi chạy `npm run identity:bootstrap-admin`: lệnh tạo tài khoản (nếu email chưa có ai dùng) và nâng quyền. Đã có tài khoản thì chạy `npm run identity:bootstrap-admin -- email@example.com`, lệnh chỉ nâng quyền. Cả hai chỉ chạy được khi chưa có admin nào, và không bao giờ đổi mật khẩu của tài khoản đã có. Đăng nhập lại sau đó và [bật xác thực hai lớp](#xác-thực-hai-lớp).
 - **`GET /admin/users`:**
   - `page` mặc định 1; `limit` mặc định 20, tối đa 100; `q` tối đa 100 ký tự.
   - Không trả user đã xoá.

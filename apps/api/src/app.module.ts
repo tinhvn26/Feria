@@ -7,6 +7,7 @@ import { CartModule } from './modules/cart/cart.module.js';
 import { CatalogModule } from './modules/catalog/catalog.module.js';
 import { InventoryHttpModule } from './modules/inventory/inventory.http.module.js';
 import { InventoryWorkerModule } from './modules/inventory/inventory.worker.module.js';
+import { MediaWorkerModule } from './modules/media/media.worker.module.js';
 import { OrdersModule } from './modules/orders/orders.module.js';
 
 export const { ObserveModule, ObserveInstrument } = createObserveModule();
@@ -25,6 +26,7 @@ export const { ObserveModule, ObserveInstrument } = createObserveModule();
     InventoryHttpModule,
     CartModule,
     OrdersModule,
+    MediaWorkerModule,
 
     ...(process.env.INVENTORY_EMBEDDED_WORKER === 'false'
       ? []

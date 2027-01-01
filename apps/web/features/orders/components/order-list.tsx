@@ -79,7 +79,7 @@ export async function OrderList({ searchParams }: { searchParams: Promise<Record
                   </p>
                   <div className="flex items-center gap-4">
                     <p className="text-sm text-zinc-700">
-                      Thành tiền: <span className="text-base font-semibold text-brand tabular-nums">{formatVnd(order.subtotalAmount)}</span>
+                      Thành tiền: <span className="text-base font-semibold text-brand tabular-nums">{formatVnd(order.totalAmount)}</span>
                     </p>
                     <Link href={`/account/orders/${order.id}`} className="inline-flex min-h-10 items-center rounded border border-zinc-300 px-4 text-sm font-medium text-zinc-800 hover:border-brand hover:text-brand">
                       Xem chi tiết

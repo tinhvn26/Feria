@@ -1,32 +1,47 @@
 import 'dotenv/config';
+import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { PrismaService } from '../../../../platform/database/prisma.service.js';
 import {
   BootstrapAdminService,
   type BootstrapAdminResult,
 } from '../../application/users/bootstrap-admin.service.js';
+import { FirstAdminAccountService } from '../../application/users/first-admin-account.service.js';
 import { PrismaUserRepository } from '../../infrastructure/persistence/prisma-user.repository.js';
+import { ScryptPasswordHasher } from '../../infrastructure/security/scrypt-password.hasher.js';
 
-export function bootstrapAdmin(
+/** With a password, creates the account first when nobody uses the email. */
+export async function bootstrapAdmin(
   prisma: PrismaService,
   email: string,
+  password?: string,
 ): Promise<BootstrapAdminResult> {
-  return new BootstrapAdminService(new PrismaUserRepository(prisma), {
-    now: () => new Date(),
-  }).run(email);
+  const users = new PrismaUserRepository(prisma);
+  const clock = { now: () => new Date() };
+  if (password !== undefined)
+    await new FirstAdminAccountService(
+      users,
+      new ScryptPasswordHasher(),
+      { next: randomUUID },
+      clock,
+    ).createIfMissing(email, password);
+  return new BootstrapAdminService(users, clock).run(email);
 }
 
 async function main(): Promise<void> {
   const args = process.argv.slice(2);
-  if (args.length !== 1) {
+  const email = args[0] ?? process.env.ADMIN_EMAIL;
+  const password = args.length > 0 ? undefined : process.env.ADMIN_PASSWORD;
+  if (args.length > 1 || !email || (args.length === 0 && !password)) {
     throw new Error(
-      'Usage: npm run identity:bootstrap-admin -- existing-user@example.com',
+      'Điền ADMIN_EMAIL và ADMIN_PASSWORD trong .env, hoặc đưa email của một tài khoản đã có:\n' +
+        'npm run identity:bootstrap-admin -- existing-user@example.com',
     );
   }
   const prisma = new PrismaService();
   try {
     await prisma.$connect();
-    const result = await bootstrapAdmin(prisma, args[0]);
+    const result = await bootstrapAdmin(prisma, email, password);
     console.log(
       result.alreadyAdmin
         ? `Tài khoản ${result.email} đã là quản trị viên đang hoạt động.`

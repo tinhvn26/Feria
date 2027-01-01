@@ -80,7 +80,14 @@ function fixture() {
     .mockResolvedValue(undefined);
   const shops: MediaShopAccess = { requireManageable };
   const service = new MediaService(
-    { findById, findByIds, run: (work) => work(tx) },
+    {
+      findById,
+      findByIds,
+      stampUnused: vi.fn(),
+      findUnused: vi.fn(async () => []),
+      markFilesRemoved: vi.fn(),
+      run: (work) => work(tx),
+    },
     storage,
     images,
     shops,

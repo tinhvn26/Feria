@@ -4,6 +4,7 @@ import {
   getReservationIn,
   releaseReservationIn,
   shipReservationIn,
+  takeBackReservationIn,
 } from '../../application/reservations/reservation-transitions.js';
 import type { TransactionReservations } from '../../contracts/inventory.api.js';
 import { inventoryRepositories } from './prisma-inventory-unit-of-work.js';
@@ -18,5 +19,6 @@ export function reservationsInTransaction(
     release: (id, options = {}) =>
       releaseReservationIn(db, id, options, new Date()),
     ship: (id, warehouseId) => shipReservationIn(db, id, warehouseId, new Date()),
+    takeBack: (id) => takeBackReservationIn(db, id, new Date()),
   };
 }

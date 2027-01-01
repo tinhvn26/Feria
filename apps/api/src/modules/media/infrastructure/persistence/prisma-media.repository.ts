@@ -28,9 +28,14 @@ export class PrismaMediaRepository implements MediaRepository {
         findById: (id) => findAsset(tx, id),
         insert: async (asset) =>
           toAsset(await tx.mediaAsset.create({ data: asset })),
-        markDeleted: async (id) => {
+        markDeleted: async (id, unusedBefore) => {
           const { count } = await tx.mediaAsset.updateMany({
-            where: { id, status: 'READY', usages: { none: {} } },
+            where: {
+              id,
+              status: 'READY',
+              usages: { none: {} },
+              ...(unusedBefore && { unusedSince: { lte: unusedBefore } }),
+            },
             data: { status: 'DELETED' },
           });
           return count === 1;
@@ -48,6 +53,30 @@ export class PrismaMediaRepository implements MediaRepository {
     return (
       await this.prisma.mediaAsset.findMany({ where: { id: { in: [...ids] } } })
     ).map(toAsset);
+  }
+
+  async stampUnused(now: Date): Promise<void> {
+    await this.prisma.mediaAsset.updateMany({
+      where: { status: 'READY', unusedSince: null, usages: { none: {} } },
+      data: { unusedSince: now },
+    });
+  }
+
+  async findUnused(before: Date, limit: number): Promise<MediaAsset[]> {
+    return (
+      await this.prisma.mediaAsset.findMany({
+        where: { unusedSince: { lte: before }, usages: { none: {} } },
+        orderBy: { unusedSince: 'asc' },
+        take: limit,
+      })
+    ).map(toAsset);
+  }
+
+  async markFilesRemoved(id: string): Promise<void> {
+    await this.prisma.mediaAsset.update({
+      where: { id },
+      data: { unusedSince: null },
+    });
   }
 }
 

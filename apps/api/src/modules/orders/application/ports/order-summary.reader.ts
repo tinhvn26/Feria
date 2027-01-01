@@ -11,7 +11,9 @@ export interface DailyOrders {
 }
 
 export interface OrderSummaryReader {
-  /** Days without any order are left out. */
-  daily(since: Date): Promise<DailyOrders[]>;
-  countByStatus(): Promise<Partial<Record<OrderStatus, number>>>;
+  /** Days without any order are left out. Without a shop, counts every order. */
+  daily(since: Date, shopId?: string): Promise<DailyOrders[]>;
+  countByStatus(
+    shopId?: string,
+  ): Promise<Partial<Record<OrderStatus, number>>>;
 }

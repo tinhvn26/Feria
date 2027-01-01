@@ -1,4 +1,3 @@
-import Image from "next/image";
 import Link from "next/link";
 import { ClipboardCheck, ExternalLink } from "lucide-react";
 import { type CatalogReview, REVIEW_STATUSES } from "@feria/contracts";
@@ -10,6 +9,7 @@ import { getAdminProduct, listReviews } from "../api";
 import { listQuery, pageHref } from "../people";
 import { adminErrorMessage, proposalChanges, REVIEW_STATUS_LABEL } from "../reviews";
 import { ReviewDecision } from "./review-decision";
+import { ReviewPhoto } from "./review-photo";
 import { formatDateTime } from "@/shared/lib/date";
 
 const LIMIT = 20;
@@ -139,7 +139,7 @@ function ReviewCard({
           <ul className="flex gap-2 overflow-x-auto">
             {proposal.images.map((image, index) => (
               <li key={`${image.url}-${index}`} className="relative size-20 shrink-0 overflow-hidden rounded border border-zinc-200 bg-zinc-50">
-                <Image src={image.thumbnailUrl ?? image.url} alt={`Ảnh ${index + 1} của ${proposal.name}`} fill sizes="80px" className="object-cover" />
+                <ReviewPhoto src={image.thumbnailUrl ?? image.url} alt={`Ảnh ${index + 1} của ${proposal.name}`} />
               </li>
             ))}
           </ul>

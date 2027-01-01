@@ -6,7 +6,8 @@ export type StockMovementType =
   | 'RESERVE'
   | 'RELEASE'
   | 'EXPIRE'
-  | 'SHIP';
+  | 'SHIP'
+  | 'RETURN';
 
 export interface StockMovement {
   stockId: string;

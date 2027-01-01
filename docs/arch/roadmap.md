@@ -6,10 +6,10 @@
 - **Identity:** phiên lưu trong database, JWT, mật khẩu băm bằng scrypt, mã OTP, email outbox, giới hạn tần suất.
 - **Shops:** mở shop, quyền chủ shop, tạm khoá.
 - **Catalog:** danh mục dạng cây, thương hiệu, thuộc tính theo danh mục, bản sửa chờ duyệt, nhật ký, tìm kiếm tiếng Việt, phân trang bằng cursor, báo giá.
-- **Media:** kiểm tra ảnh thật, tạo ảnh thu nhỏ.
+- **Media:** kiểm tra ảnh thật, tạo ảnh thu nhỏ, tự dọn ảnh không còn ai dùng.
 - **Inventory:** nhiều kho, sổ biến động, giữ hàng có hạn, xuất theo từng kho, worker trả hàng quá hạn, báo cáo tồn kho toàn sàn cho admin.
 - **Cart:** giỏ theo tài khoản, gộp giỏ của khách khi đăng nhập, món vừa mua rời giỏ cùng lúc với việc lưu đơn.
-- **Orders:** đặt hàng tách đơn theo shop, vòng đời từ `PLACED` đến `DELIVERED`, huỷ, đánh giá sản phẩm; API riêng cho người mua, chủ shop và admin.
+- **Orders:** đặt hàng tách đơn theo shop, phí ship, vòng đời từ `PLACED` đến `DELIVERED`, huỷ, giao không thành công thì hàng về kho, đánh giá sản phẩm; thống kê bán hàng; API riêng cho người mua, chủ shop và admin.
 
 **Frontend:** trang mua hàng, tài khoản, kênh người bán và trang quản trị. Danh sách: [frontend/pages.md](../frontend/pages.md).
 
@@ -18,7 +18,8 @@
 ## Chưa có
 
 - **Thanh toán online.** Hiện chỉ trả tiền khi nhận hàng, và hệ thống không ghi lại việc trả tiền.
-- **Phí ship, giảm giá.**
+- **Trả hàng và hoàn tiền sau khi đã giao.** Hiện chỉ xử lý được khách không nhận hàng lúc giao.
+- **Giảm giá, phí ship theo khoảng cách.** Phí ship hiện là một mức chung cho mọi địa chỉ.
 - **Thông báo** (email hay trong web) khi đơn đổi trạng thái.
 - **Giao diện cho hàng của chính sàn** (sản phẩm và kho không thuộc shop nào): mới có API.
 - **Swagger, route kiểm tra sức khoẻ (`/health`), CORS, request ID.** Web gọi API từ phía server nên chưa cần CORS.

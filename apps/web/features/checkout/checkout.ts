@@ -1,4 +1,4 @@
-import type { CartLine } from "@feria/contracts";
+import { type CartLine, FREE_SHIPPING_FROM_AMOUNT, SHIPPING_FEE_AMOUNT } from "@feria/contracts";
 import type { ApiFailure } from "@/shared/api/errors";
 
 export interface CheckoutKey {
@@ -16,6 +16,15 @@ export function checkoutKey(lines: Pick<CartLine, "variantId" | "quantity">[], s
     .sort()
     .join(",");
   return stored?.signature === signature ? stored : { signature, key: newKey() };
+}
+
+export function goodsAmount(lines: Pick<CartLine, "unitPriceAmount" | "quantity">[]): number {
+  return lines.reduce((sum, line) => sum + line.unitPriceAmount * line.quantity, 0);
+}
+
+/** What the API will charge for one order; it computes the fee again when the order is placed. */
+export function shippingFee(goods: number): number {
+  return goods >= FREE_SHIPPING_FROM_AMOUNT ? 0 : SHIPPING_FEE_AMOUNT;
 }
 
 /** Failures where the API certainly created no order: only then may the next attempt use a new key. */

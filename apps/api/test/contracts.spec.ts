@@ -22,6 +22,10 @@ import type { AdminInventoryController } from '../src/modules/inventory/presenta
 import type { InventoryAvailabilityController } from '../src/modules/inventory/presentation/http/controllers/inventory-availability.controller.js';
 import type { SellerInventoryController } from '../src/modules/inventory/presentation/http/controllers/seller-inventory.controller.js';
 import { MEDIA_MAX_BYTES } from '../src/modules/media/domain/entities/media-asset.js';
+import {
+  FREE_SHIPPING_FROM_AMOUNT,
+  SHIPPING_FEE_AMOUNT,
+} from '../src/modules/orders/domain/policies/shipping-fee.policy.js';
 import type { AdminOrdersController } from '../src/modules/orders/presentation/http/controllers/admin-orders.controller.js';
 import type { OrdersController } from '../src/modules/orders/presentation/http/controllers/orders.controller.js';
 import type { ReviewsController } from '../src/modules/orders/presentation/http/controllers/reviews.controller.js';
@@ -134,6 +138,9 @@ describe('packages/contracts matches the API', () => {
     >().toExtend<contracts.OrderPage>();
     expectTypeOf<Answer<SellerOrdersController, 'get'>>().toExtend<contracts.Order>();
     expectTypeOf<
+      Answer<SellerOrdersController, 'summary'>
+    >().toExtend<contracts.OrderSummary>();
+    expectTypeOf<
       Answer<AdminOrdersController, 'list'>
     >().toExtend<contracts.OrderPage>();
     expectTypeOf<Answer<AdminOrdersController, 'get'>>().toExtend<contracts.Order>();
@@ -188,6 +195,8 @@ describe('packages/contracts matches the API', () => {
       MAX_CART_LINES,
       MAX_LINE_QUANTITY,
       MAX_STOCK_QUANTITY,
+      SHIPPING_FEE_AMOUNT,
+      FREE_SHIPPING_FROM_AMOUNT,
       IMAGE_MAX_BYTES: MEDIA_MAX_BYTES,
     });
     expect([...contracts.USER_ROLES].sort()).toEqual([...USER_ROLES].sort());

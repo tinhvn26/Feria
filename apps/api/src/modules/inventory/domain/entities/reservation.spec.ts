@@ -73,6 +73,18 @@ describe('Reservation', () => {
     expect(() => shipped.release(now)).toThrow(ReservationStateError);
   });
 
+  it('takes everything back once, and only after every warehouse shipped', () => {
+    const partly = active.confirm(now).shipWarehouse('wa', now).reservation;
+    expect(() => active.takeBack(now)).toThrow(ReservationStateError);
+    expect(() => partly.takeBack(now)).toThrow(ReservationStateError);
+    const shipped = partly.shipWarehouse('wb', now).reservation;
+    const { reservation, returned } = shipped.takeBack(now);
+    expect(reservation.status).toBe('RETURNED');
+    expect(returned.map((line) => line.stockId)).toEqual(['a', 'b']);
+    expect(reservation.takeBack(now)).toEqual({ reservation, returned: [] });
+    expect(() => reservation.release(now)).toThrow(ReservationStateError);
+  });
+
   it('changes only through its methods, and leaves the previous reservation as it was', () => {
     const allocated = active.confirm(now);
     allocated.shipWarehouse('wa', now);

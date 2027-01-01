@@ -5,6 +5,8 @@ import type {
   AdminProductPage,
   CatalogAuditEntry,
   CatalogReviewPage,
+  CommissionPage,
+  CommissionStatus,
   MovementPage,
   Order,
   OrderPage,
@@ -90,6 +92,10 @@ export function listAdminOrders(query: { status?: OrderStatus; shopId?: string; 
   if (query.shopId) params.set("shopId", query.shopId);
   if (query.code) params.set("code", query.code);
   return api<OrderPage>(`/admin/orders?${params}`);
+}
+
+export function listCommission(query: { status: CommissionStatus; page: number; limit: number }): Promise<ApiResult<CommissionPage>> {
+  return api<CommissionPage>(`/admin/commission?status=${query.status}&page=${query.page}&limit=${query.limit}`);
 }
 
 export function stockOverview(query: { max?: number; shop?: string; page: number; limit: number }): Promise<ApiResult<OverviewPage>> {

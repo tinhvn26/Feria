@@ -79,3 +79,14 @@ export async function setShopStatus(_state: FormState, form: FormData): Promise<
   refresh();
   return { success: status === "SUSPENDED" ? "Đã tạm khoá shop." : "Đã mở lại shop." };
 }
+
+/** Records that a shop paid its commission for an ended month. There is no way back. */
+export async function collectCommission(_state: FormState, form: FormData): Promise<FormState> {
+  const shopId = field(form, "shopId");
+  const month = field(form, "month");
+  if (!UUID.test(shopId) || !/^\d{4}-\d{2}$/.test(month)) return { error: "Yêu cầu không hợp lệ. Tải lại trang rồi thử lại." };
+  const result = await api(`/admin/commission/${shopId}/${month}/collect`, { method: "POST" });
+  if (!result.ok) return { error: adminErrorMessage(result) };
+  refresh();
+  return { success: "Đã ghi nhận." };
+}

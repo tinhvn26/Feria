@@ -24,6 +24,7 @@ const MOVEMENT_TYPES: readonly string[] = [
   'RELEASE',
   'EXPIRE',
   'SHIP',
+  'RETURN',
 ] satisfies StockMovementType[];
 
 export class PrismaStockRepository implements StockRepository {

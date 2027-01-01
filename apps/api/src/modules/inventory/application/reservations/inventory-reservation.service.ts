@@ -32,6 +32,7 @@ import {
   giveBackStock,
   releaseReservationIn,
   shipReservationIn,
+  takeBackReservationIn,
   toReservationResult,
 } from './reservation-transitions.js';
 
@@ -135,6 +136,12 @@ export class InventoryReservationService implements InventoryReservations {
   ship(reservationId: string, warehouseId: string): Promise<ReservationResult> {
     return this.change((tx, now) =>
       shipReservationIn(tx, reservationId, warehouseId, now),
+    );
+  }
+
+  takeBack(reservationId: string): Promise<ReservationResult> {
+    return this.change((tx, now) =>
+      takeBackReservationIn(tx, reservationId, now),
     );
   }
 

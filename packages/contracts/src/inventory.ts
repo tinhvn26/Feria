@@ -36,7 +36,8 @@ export type MovementType =
   | 'RESERVE'
   | 'RELEASE'
   | 'EXPIRE'
-  | 'SHIP';
+  | 'SHIP'
+  | 'RETURN';
 
 export interface StockMovement {
   id: string;

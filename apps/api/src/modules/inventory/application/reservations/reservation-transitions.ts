@@ -90,6 +90,38 @@ export async function shipReservationIn(
   );
 }
 
+export async function takeBackReservationIn(
+  tx: InventoryRepositories,
+  reservationId: string,
+  now: Date,
+): Promise<ReservationResult> {
+  const current = await load(tx, reservationId);
+  const { reservation, returned } = current.takeBack(now);
+  if (reservation === current) return toReservationResult(current);
+  const stocks = await loadStocks(tx, returned);
+  await tx.stocks.saveAll(
+    returned.map(({ stockId, quantity }) =>
+      stocks.get(stockId)!.receive(quantity, now),
+    ),
+  );
+  await tx.stocks.appendMovements(
+    returned.map(({ stockId, quantity }) =>
+      stockMovement({
+        stockId,
+        type: 'RETURN',
+        onHandDelta: quantity,
+        reservedDelta: 0,
+        reason: 'Giao không thành công, hàng về kho',
+        reservationId: current.id,
+        createdAt: now,
+      }),
+    ),
+  );
+  return toReservationResult(
+    await tx.reservations.save(reservation, current.version),
+  );
+}
+
 export async function giveBackStock(
   tx: InventoryRepositories,
   lines: readonly ReservationLine[],

@@ -13,7 +13,8 @@ import { chosenLines, groupByShop, type RequoteResult } from "@/features/cart/ca
 import { CartFailed } from "@/features/cart/components/cart-failed";
 import { cartStore, useCart } from "@/features/cart/store";
 import { formatVnd } from "@/shared/lib/money";
-import { checkoutKey, startsNewCheckout, type CheckoutKey } from "../checkout";
+import { shippingText } from "@/features/orders/orders";
+import { checkoutKey, goodsAmount, shippingFee, startsNewCheckout, type CheckoutKey } from "../checkout";
 
 const KEY_STORAGE = "marketplace.checkout";
 
@@ -92,8 +93,9 @@ export function CheckoutForm({ userId, defaults }: { userId: string; defaults: {
     const line = chosen.find((item) => item.variantId === change.variantId);
     return line ? [{ ...change, line }] : [];
   });
-  const groups = groupByShop(orderable);
-  const total = orderable.reduce((sum, line) => sum + line.unitPriceAmount * line.quantity, 0);
+  const groups = groupByShop(orderable).map((group) => ({ ...group, shipping: shippingFee(goodsAmount(group.lines)) }));
+  const goods = goodsAmount(orderable);
+  const shipping = groups.reduce((sum, group) => sum + group.shipping, 0);
   const ready = current !== null && !("failed" in current) && orderable.length > 0;
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -262,17 +264,27 @@ export function CheckoutForm({ userId, defaults }: { userId: string; defaults: {
                   <SummaryLine key={line.variantId} line={line} />
                 ))}
               </ul>
+              {current && groups.length > 1 && (
+                <p className="mt-2 flex justify-between text-sm text-zinc-600">
+                  <span>Phí vận chuyển</span>
+                  <span className="tabular-nums">{shippingText(group.shipping)}</span>
+                </p>
+              )}
             </div>
           ))}
         </div>
         <div className="space-y-3 border-t border-zinc-200 px-4 py-4">
           <p className="flex justify-between text-sm text-zinc-600">
+            <span>Tiền hàng</span>
+            <span className="tabular-nums">{current ? formatVnd(goods) : "…"}</span>
+          </p>
+          <p className="flex justify-between text-sm text-zinc-600">
             <span>Phí vận chuyển</span>
-            <span>Miễn phí</span>
+            <span className="tabular-nums">{current ? shippingText(shipping) : "…"}</span>
           </p>
           <p className="flex items-baseline justify-between">
             <span className="text-sm text-zinc-700">Tổng thanh toán</span>
-            <span className="text-xl font-semibold text-brand tabular-nums">{current ? formatVnd(total) : "…"}</span>
+            <span className="text-xl font-semibold text-brand tabular-nums">{current ? formatVnd(goods + shipping) : "…"}</span>
           </p>
           <Button type="submit" disabled={!ready || pending} aria-busy={pending} className="w-full">
             {pending ? "Đang đặt hàng…" : current ? "Đặt hàng" : "Đang kiểm tra giá…"}

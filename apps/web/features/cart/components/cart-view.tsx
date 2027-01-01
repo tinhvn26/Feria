@@ -127,6 +127,7 @@ export function CartView() {
         <p className="text-sm text-zinc-700">
           Tổng<span className="tabular-nums max-sm:hidden"> ({count} sản phẩm)</span>:{" "}
           <span className="text-xl font-semibold text-brand tabular-nums">{quote.status === "loading" ? "…" : formatVnd(total)}</span>
+          <span className="block text-right text-xs text-zinc-500">Chưa gồm phí vận chuyển</span>
         </p>
         {quote.status === "done" && chosen.length > 0 ? (
           <Link href="/checkout" className={buttonClass("primary", "min-w-40 max-sm:w-full")}>

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { CartLine } from "@feria/contracts";
 import type { ApiFailure } from "@/shared/api/errors";
-import { checkoutKey, startsNewCheckout } from "./checkout";
+import { checkoutKey, goodsAmount, shippingFee, startsNewCheckout } from "./checkout";
 
 const fail = (status: number, code: string | null = null): ApiFailure => ({ ok: false, status, code, validation: null, retryAfter: null });
 
@@ -20,6 +20,16 @@ describe("checkoutKey", () => {
     const first = checkoutKey(lines, null, () => "k1");
     expect(checkoutKey([line("A", 3), line("B", 1)], first, () => "k2").key).toBe("k2");
     expect(checkoutKey([line("A", 2)], first, () => "k3").key).toBe("k3");
+  });
+});
+
+describe("goodsAmount and shippingFee", () => {
+  const priced = (unitPriceAmount: number, quantity: number) => ({ unitPriceAmount, quantity }) as CartLine;
+
+  it("charges each order the same fee until its goods reach 500.000đ", () => {
+    expect(goodsAmount([priced(100_000, 2), priced(50_000, 1)])).toBe(250_000);
+    expect(shippingFee(goodsAmount([priced(499_999, 1)]))).toBe(30_000);
+    expect(shippingFee(goodsAmount([priced(250_000, 2)]))).toBe(0);
   });
 });
 

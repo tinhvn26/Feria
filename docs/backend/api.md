@@ -1,6 +1,6 @@
 # API: quy ước chung
 
-API có 121 route. Trang này nói những điều đúng cho mọi route; chi tiết từng route nằm ở tài liệu của module.
+API có 124 route. Trang này nói những điều đúng cho mọi route; chi tiết từng route nằm ở tài liệu của module.
 
 ## Route nằm ở đâu
 
@@ -21,8 +21,8 @@ API có 121 route. Trang này nói những điều đúng cho mọi route; chi t
 | `/cart` | Đăng nhập | 5 | [cart.md](./cart.md#2-api) |
 | `/orders` | Đăng nhập, chỉ đơn của mình | 6 | [orders.md](./orders.md#người-mua) |
 | `/reviews` | Mọi người | 1 | [orders.md](./orders.md#người-mua) |
-| `/seller/shops/:shopId/orders` | Chủ shop, ADMIN | 6 | [orders.md](./orders.md#chủ-shop-và-admin) |
-| `/admin/orders` | ADMIN | 7 | [orders.md](./orders.md#admin) |
+| `/seller/shops/:shopId/orders` | Chủ shop, ADMIN | 8 | [orders.md](./orders.md#chủ-shop-và-admin) |
+| `/admin/orders` | ADMIN | 8 | [orders.md](./orders.md#admin) |
 
 ## Gửi request
 

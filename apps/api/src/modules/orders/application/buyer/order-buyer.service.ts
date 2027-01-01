@@ -50,7 +50,7 @@ export class OrderBuyerService {
     input: { version: number; reason?: string | null },
     actor: OrderActor,
   ): Promise<OrderView> {
-    const reason = cancelReason(input.reason, false);
+    const reason = cancelReason(input.reason);
     const now = this.clock.now();
     return transition(this.unitOfWork, id, input.version, {
       visible: (order) => order.buyerId === actor.userId,

@@ -19,9 +19,9 @@ import type { OrderActor } from '../../../application/ports/order-unit-of-work.j
 import { OrderSummaryService } from '../../../application/summary/order-summary.service.js';
 import { CurrentOrderActor } from '../decorators/order-actor.decorator.js';
 import { AdminOrderListQuery } from '../dto/orders/admin-order-list.query.js';
+import { OrderReasonRequest } from '../dto/orders/order-reason.request.js';
 import { OrderSummaryQuery } from '../dto/orders/order-summary.query.js';
 import { OrderVersionRequest } from '../dto/orders/order-version.request.js';
-import { SellerCancelRequest } from '../dto/orders/seller-cancel.request.js';
 import { OrdersExceptionFilter } from '../filters/orders-exception.filter.js';
 
 const uuid = new ParseUUIDPipe({ version: '4' });
@@ -56,7 +56,7 @@ export class AdminOrdersController {
     @Query() query: OrderSummaryQuery,
     @CurrentOrderActor() actor: OrderActor,
   ) {
-    return this.summaries.summary(query.days, actor);
+    return this.summaries.summary(admin, query.days, actor);
   }
 
   @Get(':id')
@@ -94,11 +94,21 @@ export class AdminOrdersController {
     return this.orders.deliver(admin, id, input, actor);
   }
 
+  @Post(':id/return')
+  @HttpCode(200)
+  takeBack(
+    @Param('id', uuid) id: string,
+    @Body() input: OrderReasonRequest,
+    @CurrentOrderActor() actor: OrderActor,
+  ) {
+    return this.orders.takeBack(admin, id, input, actor);
+  }
+
   @Post(':id/cancel')
   @HttpCode(200)
   cancel(
     @Param('id', uuid) id: string,
-    @Body() input: SellerCancelRequest,
+    @Body() input: OrderReasonRequest,
     @CurrentOrderActor() actor: OrderActor,
   ) {
     return this.orders.cancel(admin, id, input, actor);

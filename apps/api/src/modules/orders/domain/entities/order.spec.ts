@@ -40,6 +40,7 @@ describe('order entity', () => {
   it('places an order with the line total as subtotal', () => {
     expect(placed().toSnapshot()).toMatchObject({
       subtotalAmount: 305000,
+      shippingFeeAmount: 30000,
       status: 'PLACED',
       version: 0,
       confirmedAt: null,
@@ -66,9 +67,10 @@ describe('order entity', () => {
         note: null,
         now,
       });
-    expect(place([line(1, MAX_ORDER_AMOUNT)]).toSnapshot().subtotalAmount).toBe(
-      MAX_ORDER_AMOUNT,
-    );
+    expect(place([line(1, MAX_ORDER_AMOUNT)]).toSnapshot()).toMatchObject({
+      subtotalAmount: MAX_ORDER_AMOUNT,
+      shippingFeeAmount: 0,
+    });
     expect(() => place([line(1, MAX_ORDER_AMOUNT), line(1, 1)])).toThrow(
       OrderValidationError,
     );
@@ -117,6 +119,28 @@ describe('order entity', () => {
       cancelledBy: 'SELLER',
       cancelReason: 'out of stock',
     });
+  });
+
+  it('comes back only while on its way, and stays closed', () => {
+    const shipped = placed().confirm(later).ship(later);
+    const returned = shipped.takeBack('Khách không nghe máy', later);
+    expect(returned.toSnapshot()).toMatchObject({
+      status: 'RETURNED',
+      returnReason: 'Khách không nghe máy',
+      returnedAt: later,
+      deliveredAt: null,
+      cancelledBy: null,
+    });
+    expect(returned.takeBack('Lý do khác', later)).toBe(returned);
+    expect(() => returned.deliver(later)).toThrow(OrderStateError);
+    expect(() => returned.cancel('ADMIN', 'x', later)).toThrow(OrderStateError);
+    for (const order of [
+      placed(),
+      placed().confirm(later),
+      shipped.deliver(later),
+      placed().cancel('BUYER', null, later),
+    ])
+      expect(() => order.takeBack('x', later)).toThrow(OrderStateError);
   });
 
   it('changes only through its methods, and leaves the previous order as it was', () => {

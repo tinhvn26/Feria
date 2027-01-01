@@ -15,17 +15,21 @@ const day = (column: Prisma.Sql) =>
 export class PrismaOrderSummaryReader implements OrderSummaryReader {
   constructor(private readonly prisma: PrismaService) {}
 
-  async daily(since: Date) {
+  async daily(since: Date, shopId?: string) {
     const from = Prisma.sql`${since.toISOString()}::timestamptz AT TIME ZONE 'UTC'`;
+    const shop =
+      shopId === undefined
+        ? Prisma.empty
+        : Prisma.sql`AND "shopId" = ${shopId}`;
     const rows = await this.prisma.$queryRaw<Row[]>(Prisma.sql`
       SELECT "date", SUM("placed") AS "placed", SUM("delivered") AS "delivered",
              SUM("amount") AS "revenueAmount"
       FROM (
         SELECT ${day(Prisma.sql`"createdAt"`)} AS "date", 1 AS "placed", 0 AS "delivered", 0 AS "amount"
-        FROM "Order" WHERE "createdAt" >= ${from}
+        FROM "Order" WHERE "createdAt" >= ${from} ${shop}
         UNION ALL
         SELECT ${day(Prisma.sql`"deliveredAt"`)}, 0, 1, "subtotalAmount"
-        FROM "Order" WHERE "deliveredAt" >= ${from}
+        FROM "Order" WHERE "deliveredAt" >= ${from} ${shop}
       ) o
       GROUP BY "date"`);
     return rows.map((row) => ({
@@ -36,9 +40,10 @@ export class PrismaOrderSummaryReader implements OrderSummaryReader {
     }));
   }
 
-  async countByStatus() {
+  async countByStatus(shopId?: string) {
     const rows = await this.prisma.order.groupBy({
       by: ['status'],
+      where: { shopId },
       _count: true,
     });
     return Object.fromEntries(rows.map((row) => [row.status, row._count]));

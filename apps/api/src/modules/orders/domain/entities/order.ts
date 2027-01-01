@@ -2,9 +2,10 @@ import {
   OrderStateError,
   OrderValidationError,
 } from '../errors/order.errors.js';
+import { shippingFee } from '../policies/shipping-fee.policy.js';
 
 export type OrderStatus =
-  'PLACED' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED';
+  'PLACED' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED' | 'RETURNED';
 export type OrderCanceller = 'BUYER' | 'SELLER' | 'ADMIN' | 'SYSTEM';
 
 export interface ShippingAddress {
@@ -35,11 +36,13 @@ export interface OrderSnapshot {
   reservationId: string;
   lines: OrderLine[];
   subtotalAmount: number;
+  shippingFeeAmount: number;
   currency: 'VND';
   shippingAddress: ShippingAddress;
   note: string | null;
   cancelReason: string | null;
   cancelledBy: OrderCanceller | null;
+  returnReason: string | null;
   version: number;
   createdAt: Date;
   updatedAt: Date;
@@ -47,6 +50,7 @@ export interface OrderSnapshot {
   shippedAt: Date | null;
   deliveredAt: Date | null;
   cancelledAt: Date | null;
+  returnedAt: Date | null;
 }
 
 export const MAX_ORDER_AMOUNT = 2_147_483_647;
@@ -89,9 +93,11 @@ export class Order {
       ...rest,
       status: 'PLACED',
       subtotalAmount,
+      shippingFeeAmount: shippingFee(subtotalAmount),
       currency: 'VND',
       cancelReason: null,
       cancelledBy: null,
+      returnReason: null,
       version: 0,
       createdAt: new Date(now),
       updatedAt: new Date(now),
@@ -99,6 +105,7 @@ export class Order {
       shippedAt: null,
       deliveredAt: null,
       cancelledAt: null,
+      returnedAt: null,
     });
   }
 
@@ -142,6 +149,19 @@ export class Order {
 
   deliver(now: Date): Order {
     return this.advance('SHIPPED', 'DELIVERED', 'deliveredAt', now);
+  }
+
+  takeBack(reason: string, now: Date): Order {
+    if (this.status === 'RETURNED') return this;
+    if (this.status !== 'SHIPPED')
+      throw new OrderStateError('Chỉ đơn đang giao mới nhận lại hàng được');
+    return new Order({
+      ...this.snapshot,
+      status: 'RETURNED',
+      returnReason: reason,
+      returnedAt: new Date(now),
+      updatedAt: new Date(now),
+    });
   }
 
   cancel(by: OrderCanceller, reason: string | null, now: Date): Order {

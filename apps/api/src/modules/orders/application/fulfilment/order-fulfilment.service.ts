@@ -6,15 +6,19 @@ import {
 import type { Order } from '../../domain/entities/order.js';
 import { OrderAccessDeniedError } from '../../domain/errors/order.errors.js';
 import {
-  cancelReason,
   orderPaging,
   orderStatus,
+  requiredReason,
 } from '../../domain/policies/order-input.policy.js';
 import type {
   OrderAccessReader,
   OrderActor,
   OrderUnitOfWork,
 } from '../ports/order-unit-of-work.js';
+import {
+  authorizeScope,
+  type FulfilmentScope,
+} from '../shared/fulfilment-scope.js';
 import {
   toOrderPage,
   toOrderView,
@@ -27,9 +31,6 @@ import {
   requireActiveAccount,
   transition,
 } from '../shared/order-transition.js';
-
-export type FulfilmentScope =
-  { kind: 'shop'; shopId: string } | { kind: 'admin' };
 
 export class OrderFulfilmentService {
   constructor(
@@ -50,7 +51,7 @@ export class OrderFulfilmentService {
       limit?: unknown;
     },
   ): Promise<OrderPage> {
-    await this.authorize(scope, actor);
+    await authorizeScope(this.shops, scope, actor);
     const { page, limit } = orderPaging(query.page, query.limit);
     const status =
       query.status === undefined ? undefined : orderStatus(query.status);
@@ -73,7 +74,7 @@ export class OrderFulfilmentService {
     id: string,
     actor: OrderActor,
   ): Promise<OrderView> {
-    await this.authorize(scope, actor);
+    await authorizeScope(this.shops, scope, actor);
     return toOrderView(
       await findVisible(this.unitOfWork, id, (o) => inScope(scope, o)),
     );
@@ -123,6 +124,20 @@ export class OrderFulfilmentService {
     });
   }
 
+  async takeBack(
+    scope: FulfilmentScope,
+    id: string,
+    input: { version: number; reason: string },
+    actor: OrderActor,
+  ): Promise<OrderView> {
+    const reason = requiredReason(input.reason);
+    return this.change(scope, id, input.version, actor, {
+      next: (order, now) => order.takeBack(reason, now),
+      stock: (reservations, order) =>
+        reservations.takeBack(order.reservationId),
+    });
+  }
+
   async cancel(
     scope: FulfilmentScope,
     id: string,
@@ -133,7 +148,7 @@ export class OrderFulfilmentService {
       scope.kind === 'shop' && actor.role !== 'ADMIN' ? 'SELLER' : 'ADMIN';
     return this.change(scope, id, input.version, actor, {
       next: (order, now) =>
-        order.cancel(by, cancelReason(input.reason, true), now),
+        order.cancel(by, requiredReason(input.reason), now),
       stock: (reservations, order) =>
         releaseForCancel(reservations, order.reservationId),
     });
@@ -152,7 +167,7 @@ export class OrderFulfilmentService {
       ) => Promise<unknown>;
     },
   ): Promise<OrderView> {
-    await this.authorize(scope, actor);
+    await authorizeScope(this.shops, scope, actor);
     const now = this.clock.now();
     return transition(this.unitOfWork, id, version, {
       visible: (order) => inScope(scope, order),
@@ -160,12 +175,6 @@ export class OrderFulfilmentService {
       recheck: (access) => recheck(access, scope, actor),
       stock: steps.stock,
     });
-  }
-
-  private async authorize(scope: FulfilmentScope, actor: OrderActor) {
-    if (scope.kind === 'shop')
-      await this.shops.requireManageable(scope.shopId, actor);
-    else if (actor.role !== 'ADMIN') throw new OrderAccessDeniedError();
   }
 }
 

@@ -7,7 +7,8 @@ Code: [apps/api/src/modules/orders](../../apps/api/src/modules/orders). Bảng: 
 ## 1. Mô hình
 
 - **Checkout** là một lần đặt hàng, định danh theo `(buyerId, idempotencyKey)`. Một checkout tạo **một order cho mỗi shop** có hàng trong giỏ. Variant không thuộc shop nào (`shopId = null`) gom vào một order **platform**.
-- **Order** giữ snapshot: dòng hàng (tên, SKU, ảnh đại diện, giá, thành tiền), `subtotalAmount`, địa chỉ nhận, ghi chú. Đổi giá hay tên ở Catalog sau đó không ảnh hưởng đơn. Tiền là số nguyên VND, `currency` luôn là `VND`. Không có phí ship hay giảm giá.
+- **Order** giữ snapshot: dòng hàng (tên, SKU, ảnh đại diện, giá, thành tiền), `subtotalAmount` (tiền hàng), `shippingFeeAmount`, địa chỉ nhận, ghi chú. Đổi giá, tên hay ảnh ở Catalog sau đó không ảnh hưởng đơn: ảnh trong đơn được [giữ lại](./media.md#dọn-ảnh-thừa). Tiền là số nguyên VND, `currency` luôn là `VND`. Chưa có giảm giá.
+- **Phí ship** tính cho từng order lúc đặt: 30.000đ, miễn phí khi tiền hàng của order từ 500.000đ. Đổi mức phí sau này không đổi đơn cũ; đơn từ trước khi có phí ship là 0. `totalAmount` (người mua trả khi nhận) = `subtotalAmount` + `shippingFeeAmount`, tính lúc trả về chứ không lưu. Hai con số nằm ở `domain/policies/shipping-fee.policy.ts` và `packages/contracts`, `contracts.spec.ts` bắt lệch. Shop tự giao hàng nên phí này là của shop, và không tính vào doanh thu. Chưa tính theo khoảng cách hay cân nặng, vì địa chỉ là một dòng chữ tự do và sản phẩm chưa có cân nặng.
 - Mỗi order có đúng một reservation ở Inventory: key `order:<orderId>`, reference `<orderId>`. Response không lộ `reservationId` và `productVersion`.
 - Order có `version` (khoá lạc quan). Mọi thao tác ghi gửi kèm version mới nhất.
 
@@ -15,8 +16,8 @@ Code: [apps/api/src/modules/orders](../../apps/api/src/modules/orders). Bảng: 
 
 ```text
 PLACED --confirm--> CONFIRMED --ship--> SHIPPED --deliver--> DELIVERED
-   |                    |
-   +-- cancel ----------+--> CANCELLED
+   |                    |                    |
+   +-- cancel ----------+--> CANCELLED       +-- return --> RETURNED
 ```
 
 | Từ | Hành động | Ai | Tác động tồn kho |
@@ -25,14 +26,16 @@ PLACED --confirm--> CONFIRMED --ship--> SHIPPED --deliver--> DELIVERED
 | PLACED | confirm | chủ shop, ADMIN | `confirm` reservation |
 | CONFIRMED | ship | chủ shop, ADMIN | `ship` từng kho còn chưa xuất |
 | SHIPPED | deliver | chủ shop, ADMIN | không |
+| SHIPPED | return (giao không thành công, hàng đã về) | chủ shop, ADMIN | `takeBack`: cộng lại đúng kho đã xuất |
 | PLACED | cancel | người mua, chủ shop, ADMIN | `release` |
 | CONFIRMED | cancel | chủ shop, ADMIN (người mua không được) | `release` |
 
 - **Order và hàng giữ đổi trong cùng một transaction** (`application/shared/order-transition.ts`): đọc order, kiểm tra version và quyền, đổi reservation, ghi order. Lỗi ở đâu cũng không lưu gì. Hai thao tác khác nhau cùng lúc trên một order (ví dụ huỷ và confirm) thì một bên thành công, bên kia nhận `409 ORDER_VERSION_CONFLICT` và không đụng tới hàng. Order nằm ở nhiều kho thì ship xuất hết mọi kho hoặc không kho nào.
+- **Khách không nhận hàng** thì đơn `SHIPPED` chuyển sang `RETURNED`, bắt buộc có lý do. Đơn đóng lại, không có `deliveredAt` nên không tính doanh thu, và không đánh giá được. Bấm khi hàng đã về tới nơi, vì tồn kho tăng ngay lúc đó và bán lại được liền; hàng về bị hỏng thì chủ shop điều chỉnh giảm tồn kho. Người mua trả tiền lúc nhận, nên không có gì để hoàn. Chưa có trả hàng sau khi đã `DELIVERED`.
 - SHIPPED và DELIVERED không huỷ được. Huỷ còn bị từ chối (`409 ORDER_STATE_CONFLICT`) khi **bất kỳ phần nào của đơn đã xuất kho** (`release(id, { refuseIfShipped: true })`). Chỉ order cũ, từ trước khi hai bên chung transaction, mới có thể xuất kho dở dang; `ship` vẫn xuất nốt các kho còn lại của chúng.
 - Huỷ khi hold đã **EXPIRED** vẫn thực hiện được: hàng đã tự trả về kho.
 - **Lặp lại hành động đã áp dụng** (confirm order đã CONFIRMED, cancel order đã CANCELLED...) trả `200` với order hiện tại, kể cả khi gửi version cũ, và không gọi tới Inventory. Hành động không áp dụng được từ trạng thái hiện tại thì `409 ORDER_STATE_CONFLICT`.
-- Order có `confirmedAt`, `shippedAt`, `deliveredAt`, `cancelledAt`; huỷ ghi thêm `cancelledBy` (`BUYER`, `SELLER`, `ADMIN`) và `cancelReason`. `cancelledBy = SYSTEM` chỉ còn ở đơn cũ, hệ thống không tự huỷ đơn nữa.
+- Order có `confirmedAt`, `shippedAt`, `deliveredAt`, `cancelledAt`; huỷ ghi thêm `cancelledBy` (`BUYER`, `SELLER`, `ADMIN`) và `cancelReason`; hàng bị trả về ghi `returnedAt` và `returnReason`. `cancelledBy = SYSTEM` chỉ còn ở đơn cũ, hệ thống không tự huỷ đơn nữa.
 - Hold chưa confirm hết hạn sau TTL của Inventory (mặc định 900 giây, `INVENTORY_RESERVATION_TTL_SECONDS`). Checkout confirm hold trong cùng transaction lưu order nên bình thường không dính TTL.
 
 ## 3. Luồng đặt hàng
@@ -76,10 +79,12 @@ Chủ shop hoặc ADMIN thao tác trên `/seller/shops/:shopId/orders`; order c�
 | Method | Path | Body / query | Kết quả |
 |---|---|---|---|
 | GET | /seller/shops/:shopId/orders | status?, page?, limit? | 200 trang |
+| GET | /seller/shops/:shopId/orders/summary | days? (1–90, mặc định 30) | 200 số liệu của shop |
 | GET | /seller/shops/:shopId/orders/:id | | 200 order |
 | POST | /seller/shops/:shopId/orders/:id/confirm | version | 200 order |
 | POST | /seller/shops/:shopId/orders/:id/ship | version | 200 order |
 | POST | /seller/shops/:shopId/orders/:id/deliver | version | 200 order |
+| POST | /seller/shops/:shopId/orders/:id/return | version, reason | 200 order |
 | POST | /seller/shops/:shopId/orders/:id/cancel | version, reason | 200 order |
 
 ### ADMIN
@@ -89,19 +94,20 @@ Xử lý mọi order, gồm order platform và order của shop đang bị khoá
 | Method | Path | Body / query | Kết quả |
 |---|---|---|---|
 | GET | /admin/orders | status?, shopId?, buyerId?, code?, page?, limit? | 200 trang |
-| GET | /admin/orders/summary | days? (1–90, mặc định 30) | 200 số liệu tổng quan |
+| GET | /admin/orders/summary | days? (1–90, mặc định 30) | 200 số liệu toàn sàn |
 | GET | /admin/orders/:id | | 200 order |
 | POST | /admin/orders/:id/confirm | version | 200 order |
 | POST | /admin/orders/:id/ship | version | 200 order |
 | POST | /admin/orders/:id/deliver | version | 200 order |
+| POST | /admin/orders/:id/return | version, reason | 200 order |
 | POST | /admin/orders/:id/cancel | version, reason | 200 order |
 
 `shopId` ở danh sách admin là UUID v4 hoặc `platform` (chỉ order không thuộc shop). `code` là mã đơn người dùng nhìn thấy: 8 ký tự đầu của id. Danh sách sắp xếp mới nhất trước.
 
-`summary` trả `{days: [{date, placed, delivered, revenueAmount}], byStatus}`:
+`summary` của chủ shop và của admin cùng trả `{days: [{date, placed, delivered, revenueAmount}], byStatus}`, khác nhau ở chỗ chỉ đếm đơn của shop hay đếm cả sàn:
 
 - `days` có đủ mọi ngày trong khoảng, kể cả ngày không có đơn, và kết thúc ở hôm nay. Ngày tính theo giờ Việt Nam.
-- `placed` đếm đơn theo ngày đặt, kể cả đơn bị huỷ sau đó. `delivered` và `revenueAmount` (tiền hàng) tính theo ngày giao xong.
+- `placed` đếm đơn theo ngày đặt, kể cả đơn bị huỷ hoặc bị trả về sau đó. `delivered` và `revenueAmount` (tiền hàng, không gồm phí ship) tính theo ngày giao xong.
 - `byStatus` đếm mọi đơn từ trước tới nay, không theo `days`.
 
 ### Giới hạn input
@@ -117,9 +123,9 @@ Xử lý mọi order, gồm order platform và order của shop đang bị khoá
 | `shippingAddress.phoneNumber` | `^\+?[0-9]{7,15}$` |
 | `shippingAddress.addressLine` | 5-300 ký tự (sau trim) |
 | `note` | ≤ 500 ký tự; rỗng thành `null` |
-| `reason` | ≤ 200 ký tự; tuỳ chọn khi người mua huỷ, **bắt buộc ≥ 1 ký tự** khi chủ shop/ADMIN huỷ |
+| `reason` | ≤ 200 ký tự; tuỳ chọn khi người mua huỷ, **bắt buộc ≥ 1 ký tự** khi chủ shop/ADMIN huỷ hoặc báo giao không thành công |
 | `version` | số nguyên 0-2147483646 |
-| `status` | `PLACED`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, `CANCELLED` |
+| `status` | `PLACED`, `CONFIRMED`, `SHIPPED`, `DELIVERED`, `CANCELLED`, `RETURNED` |
 | `page`, `limit` | `page` ≥ 1 (mặc định 1); `limit` 1-100 (mặc định 20) |
 
 ### Response
@@ -130,10 +136,10 @@ Order:
 {"id":"...","checkoutId":"...","buyerId":"...","shopId":"...","status":"PLACED",
  "lines":[{"variantId":"...","productId":"...","productName":"Áo thun basic","variantName":"Đen / M",
            "sku":"AT-DEN-M","imageUrl":"https://.../thumbnail","quantity":2,"unitPriceAmount":150000,"lineTotalAmount":300000}],
- "subtotalAmount":300000,"currency":"VND",
+ "subtotalAmount":300000,"shippingFeeAmount":30000,"totalAmount":330000,"currency":"VND",
  "shippingAddress":{"recipientName":"...","phoneNumber":"+84900000000","addressLine":"..."},
- "note":null,"cancelReason":null,"cancelledBy":null,"version":0,
- "createdAt":"...","confirmedAt":null,"shippedAt":null,"deliveredAt":null,"cancelledAt":null}
+ "note":null,"cancelReason":null,"cancelledBy":null,"returnReason":null,"version":0,
+ "createdAt":"...","confirmedAt":null,"shippedAt":null,"deliveredAt":null,"cancelledAt":null,"returnedAt":null}
 ```
 
 Trang: `{items, total, page, limit, pages}`. `shopId` là `null` với order platform.

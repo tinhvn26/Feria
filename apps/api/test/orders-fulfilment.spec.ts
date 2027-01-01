@@ -2,11 +2,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CatalogQuoteRequest } from '../src/modules/catalog/contracts/catalog-pricing.api.js';
 import { OrderBuyerService } from '../src/modules/orders/application/buyer/order-buyer.service.js';
 import { OrderCheckoutService } from '../src/modules/orders/application/checkout/order-checkout.service.js';
-import {
-  OrderFulfilmentService,
-  type FulfilmentScope,
-} from '../src/modules/orders/application/fulfilment/order-fulfilment.service.js';
+import { OrderFulfilmentService } from '../src/modules/orders/application/fulfilment/order-fulfilment.service.js';
 import type { OrderActor } from '../src/modules/orders/application/ports/order-unit-of-work.js';
+import type { FulfilmentScope } from '../src/modules/orders/application/shared/fulfilment-scope.js';
 import { Order } from '../src/modules/orders/domain/entities/order.js';
 import {
   OrderAccessDeniedError,
@@ -215,6 +213,36 @@ describe('Order buyer and fulfilment services', () => {
       cancelledBy: 'SELLER',
       cancelReason: 'Hết hàng',
     });
+  });
+
+  it('takes back a parcel the recipient refused, with a reason', async () => {
+    const { order, reservationId } = await place();
+    const refuse = (version: number, reason: string, by = seller) =>
+      fulfilment.takeBack(s1, order.id, { version, reason }, by);
+    await fulfilment.confirm(s1, order.id, { version: 0 }, seller);
+    await expect(refuse(1, 'Khách không nhận')).rejects.toThrow(
+      OrderStateError,
+    );
+    await fulfilment.ship(s1, order.id, { version: 1 }, seller);
+    await expect(refuse(2, ' ')).rejects.toThrow(OrderValidationError);
+
+    const returned = await refuse(2, ' Khách không nhận ');
+
+    expect(returned).toMatchObject({
+      status: 'RETURNED',
+      returnReason: 'Khách không nhận',
+      returnedAt: now,
+      deliveredAt: null,
+      version: 3,
+    });
+    expect(reservation(reservationId).status).toBe('RETURNED');
+    expect(await refuse(2, 'Khách không nhận')).toEqual(returned);
+    expect(
+      reservations.calls.filter((call) => call.startsWith('takeBack')),
+    ).toHaveLength(1);
+    await expect(
+      fulfilment.deliver(s1, order.id, { version: 3 }, seller),
+    ).rejects.toThrow(OrderStateError);
   });
 
   it("hides another shop's order as not found", async () => {

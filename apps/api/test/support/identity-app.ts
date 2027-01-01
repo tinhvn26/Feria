@@ -75,6 +75,7 @@ export async function createIdentityTestApp(
       await prisma.orderLine.deleteMany();
       await prisma.order.deleteMany();
       await prisma.orderCheckout.deleteMany();
+      await prisma.commissionPayment.deleteMany();
       await prisma.inventoryReservation.deleteMany();
       await prisma.inventoryMovement.deleteMany();
       await prisma.inventoryStock.deleteMany();

@@ -13,6 +13,8 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 /** Each order (one per shop) pays this, unless its goods reach FREE_SHIPPING_FROM_AMOUNT. */
 export const SHIPPING_FEE_AMOUNT = 30_000;
 export const FREE_SHIPPING_FROM_AMOUNT = 500_000;
+/** Share of the goods money a shop owes the marketplace for each delivered order. */
+export const COMMISSION_PERCENT = 5;
 
 export interface OrderLine {
   variantId: string;
@@ -76,6 +78,30 @@ export interface OrderSummary {
   /** Every order ever placed, by its status now. */
   byStatus: Record<OrderStatus, number>;
 }
+
+/** DUE: the month has ended unpaid. OPEN: it is still running. */
+export const COMMISSION_STATUSES = ['DUE', 'OPEN', 'COLLECTED'] as const;
+export type CommissionStatus = (typeof COMMISSION_STATUSES)[number];
+
+/** What one shop owes for the orders delivered in one month in Vietnam. */
+export interface CommissionBill {
+  shopId: string;
+  shopName: string;
+  /** YYYY-MM. */
+  month: string;
+  orders: number;
+  /** Goods money of those orders, without shipping. */
+  goodsAmount: number;
+  commissionAmount: number;
+  status: CommissionStatus;
+  collectedAt: string | null;
+}
+
+/** GET /admin/commission and /seller/shops/:shopId/commission. */
+export type CommissionPage = Page<CommissionBill> & {
+  /** Every month that has ended unpaid, whatever the page or filter. */
+  dueAmount: number;
+};
 
 /** POST /orders: one order per shop. */
 export interface PlacedOrders {

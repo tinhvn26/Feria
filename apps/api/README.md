@@ -50,7 +50,13 @@ Khi lấy code mới về, chạy lại `npm ci` ở thư mục gốc và `npm r
 
 ## Admin đầu tiên
 
-Đăng ký một tài khoản qua API, rồi chạy lệnh dưới đây trên máy chủ:
+Điền `ADMIN_EMAIL` và `ADMIN_PASSWORD` trong `.env`, rồi chạy lệnh dưới đây. Lệnh tạo tài khoản đó và cho nó làm quản trị viên:
+
+```bash
+npm run identity:bootstrap-admin
+```
+
+Hai biến này chỉ lệnh trên đọc, và chỉ lúc tạo tài khoản: đổi mật khẩu thì đổi trên web, và nên xoá `ADMIN_PASSWORD` khỏi `.env` sau khi tạo xong. Đã có sẵn tài khoản thì không cần điền, chỉ cần đưa email:
 
 ```bash
 npm run identity:bootstrap-admin -- existing-user@example.com

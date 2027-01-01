@@ -24,6 +24,7 @@ import {
 import { EmailAlreadyExistsError } from '../../domain/errors/auth.errors.js';
 import { AdminUsersService } from '../../application/users/admin-users.service.js';
 import { UsersService } from '../../application/users/users.service.js';
+import { ScryptPasswordHasher } from '../security/scrypt-password.hasher.js';
 import { PrismaUserRepository } from './prisma-user.repository.js';
 import { bootstrapAdmin } from '../../presentation/cli/bootstrap-admin.js';
 
@@ -510,6 +511,38 @@ describe('PrismaUserRepository account security transactions', () => {
         where: { userId: user.id, revokedAt: null },
       }),
     ).toBe(1);
+  });
+
+  it('creates the first administrator when given a password, once', async () => {
+    const password = randomUUID();
+    const email = 'owner@example.com';
+    expect(await bootstrapAdmin(prisma, ' Owner@Example.com ', password)).toMatchObject(
+      { email, alreadyAdmin: false },
+    );
+    const created = await repository.findByEmail(email);
+    expect(created).toMatchObject({ role: 'ADMIN', status: 'ACTIVE' });
+    const hasher = new ScryptPasswordHasher();
+    expect(await hasher.verify(password, created!.passwordHash)).toBe(true);
+
+    expect(await bootstrapAdmin(prisma, email, randomUUID())).toMatchObject({
+      alreadyAdmin: true,
+    });
+    expect(await repository.findByEmail(email)).toEqual(created);
+  });
+
+  it('creates no account with a weak password or beside an administrator', async () => {
+    const email = 'owner@example.com';
+    await expect(bootstrapAdmin(prisma, email, 'short')).rejects.toThrow(
+      'Mật khẩu phải có từ 8',
+    );
+    await expect(bootstrapAdmin(prisma, email, '12345678')).rejects.toThrow(
+      'quá dễ đoán',
+    );
+    await createUser('ADMIN');
+    await expect(bootstrapAdmin(prisma, email, randomUUID())).rejects.toThrow(
+      'Đã có quản trị viên đang hoạt động',
+    );
+    expect(await repository.findByEmail(email)).toBeNull();
   });
 
   it('refuses bootstrap of an additional administrator', async () => {

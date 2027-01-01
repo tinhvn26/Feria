@@ -120,6 +120,7 @@ erDiagram
     string shopId
     string storageKey UK
     string status "READY, DELETED"
+    datetime unusedSince "không còn ai dùng từ lúc nào"
   }
   MediaUsage {
     string assetId PK
@@ -213,6 +214,7 @@ erDiagram
     string status
     string reservationId UK "lượt giữ hàng, không có khoá ngoại"
     int subtotalAmount
+    int shippingFeeAmount
     int version
   }
   OrderLine {

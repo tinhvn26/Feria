@@ -199,17 +199,18 @@ model Shop {
 }
 
 model MediaAsset {
-  id         String       @id
-  shopId     String?
-  ownerId    String
-  status     String       @default("READY")
-  storageKey String       @unique
-  mimeType   String
-  byteSize   Int
-  width      Int
-  height     Int
-  createdAt  DateTime     @default(now())
-  usages     MediaUsage[]
+  id          String       @id
+  shopId      String?
+  ownerId     String
+  status      String       @default("READY")
+  storageKey  String       @unique
+  mimeType    String
+  byteSize    Int
+  width       Int
+  height      Int
+  createdAt   DateTime     @default(now())
+  unusedSince DateTime?
+  usages      MediaUsage[]
 
   @@index([shopId, status, createdAt])
 }
@@ -358,31 +359,34 @@ model OrderCheckout {
 }
 
 model Order {
-  id             String        @id
-  checkoutId     String
-  buyerId        String
-  shopId         String?
-  status         String
-  reservationId  String        @unique
-  subtotalAmount Int
-  currency       String        @default("VND")
-  recipientName  String
-  phoneNumber    String
-  addressLine    String
-  note           String?
-  cancelReason   String?
-  cancelledBy    String?
-  version        Int           @default(0)
-  createdAt      DateTime      @default(now())
-  updatedAt      DateTime      @updatedAt
-  confirmedAt    DateTime?
-  shippedAt      DateTime?
-  deliveredAt    DateTime?
-  cancelledAt    DateTime?
-  checkout       OrderCheckout @relation(fields: [checkoutId], references: [id], onDelete: Restrict)
-  buyer          User          @relation(fields: [buyerId], references: [id], onDelete: Restrict)
-  shop           Shop?         @relation(fields: [shopId], references: [id], onDelete: Restrict)
-  lines          OrderLine[]
+  id                String        @id
+  checkoutId        String
+  buyerId           String
+  shopId            String?
+  status            String
+  reservationId     String        @unique
+  subtotalAmount    Int
+  shippingFeeAmount Int           @default(0)
+  currency          String        @default("VND")
+  recipientName     String
+  phoneNumber       String
+  addressLine       String
+  note              String?
+  cancelReason      String?
+  cancelledBy       String?
+  returnReason      String?
+  version           Int           @default(0)
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+  confirmedAt       DateTime?
+  shippedAt         DateTime?
+  deliveredAt       DateTime?
+  cancelledAt       DateTime?
+  returnedAt        DateTime?
+  checkout          OrderCheckout @relation(fields: [checkoutId], references: [id], onDelete: Restrict)
+  buyer             User          @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+  shop              Shop?         @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  lines             OrderLine[]
 
   @@index([buyerId, createdAt])
   @@index([shopId, status, createdAt])

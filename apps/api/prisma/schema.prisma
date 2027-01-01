@@ -9,27 +9,28 @@ datasource db {
 }
 
 model User {
-  id              String          @id
-  fullName        String
-  emailNormalized String          @unique
-  passwordHash    String
-  phoneNumber     String?
-  status          String          @default("ACTIVE")
-  role            String          @default("CUSTOMER")
-  emailVerifiedAt DateTime?
-  authVersion     Int             @default(0)
-  createdAt       DateTime        @default(now())
-  updatedAt       DateTime        @updatedAt
-  deletedAt       DateTime?
-  profile         UserProfile?
-  sessions        AuthSession[]
-  accountActions  AccountAction[]
-  twoFactor       TwoFactor?
-  shops           Shop[]
-  orderCheckouts  OrderCheckout[]
-  orders          Order[]
-  orderReviews    OrderReview[]
-  cartItems       CartItem[]
+  id                 String              @id
+  fullName           String
+  emailNormalized    String              @unique
+  passwordHash       String
+  phoneNumber        String?
+  status             String              @default("ACTIVE")
+  role               String              @default("CUSTOMER")
+  emailVerifiedAt    DateTime?
+  authVersion        Int                 @default(0)
+  createdAt          DateTime            @default(now())
+  updatedAt          DateTime            @updatedAt
+  deletedAt          DateTime?
+  profile            UserProfile?
+  sessions           AuthSession[]
+  accountActions     AccountAction[]
+  twoFactor          TwoFactor?
+  shops              Shop[]
+  orderCheckouts     OrderCheckout[]
+  orders             Order[]
+  orderReviews       OrderReview[]
+  cartItems          CartItem[]
+  commissionPayments CommissionPayment[]
 
   @@index([deletedAt])
   @@index([role, status, deletedAt])
@@ -182,18 +183,19 @@ model CatalogVariant {
 }
 
 model Shop {
-  id         String               @id
-  name       String
-  slug       String               @unique
-  ownerId    String
-  status     String               @default("ACTIVE")
-  version    Int                  @default(0)
-  createdAt  DateTime             @default(now())
-  updatedAt  DateTime             @updatedAt
-  owner      User                 @relation(fields: [ownerId], references: [id], onDelete: Restrict)
-  products   CatalogProduct[]
-  warehouses InventoryWarehouse[]
-  orders     Order[]
+  id                 String               @id
+  name               String
+  slug               String               @unique
+  ownerId            String
+  status             String               @default("ACTIVE")
+  version            Int                  @default(0)
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  owner              User                 @relation(fields: [ownerId], references: [id], onDelete: Restrict)
+  products           CatalogProduct[]
+  warehouses         InventoryWarehouse[]
+  orders             Order[]
+  commissionPayments CommissionPayment[]
 
   @@index([ownerId, status])
 }
@@ -367,6 +369,7 @@ model Order {
   reservationId     String        @unique
   subtotalAmount    Int
   shippingFeeAmount Int           @default(0)
+  commissionAmount  Int           @default(0)
   currency          String        @default("VND")
   recipientName     String
   phoneNumber       String
@@ -391,6 +394,18 @@ model Order {
   @@index([buyerId, createdAt])
   @@index([shopId, status, createdAt])
   @@index([checkoutId])
+}
+
+model CommissionPayment {
+  shopId      String
+  month       String
+  amount      BigInt
+  collectedBy String
+  collectedAt DateTime
+  shop        Shop     @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  collector   User     @relation(fields: [collectedBy], references: [id], onDelete: Restrict)
+
+  @@id([shopId, month])
 }
 
 model OrderLine {

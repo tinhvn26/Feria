@@ -22,13 +22,16 @@ import type { AdminInventoryController } from '../src/modules/inventory/presenta
 import type { InventoryAvailabilityController } from '../src/modules/inventory/presentation/http/controllers/inventory-availability.controller.js';
 import type { SellerInventoryController } from '../src/modules/inventory/presentation/http/controllers/seller-inventory.controller.js';
 import { MEDIA_MAX_BYTES } from '../src/modules/media/domain/entities/media-asset.js';
+import { COMMISSION_PERCENT } from '../src/modules/orders/domain/policies/commission.policy.js';
 import {
   FREE_SHIPPING_FROM_AMOUNT,
   SHIPPING_FEE_AMOUNT,
 } from '../src/modules/orders/domain/policies/shipping-fee.policy.js';
+import type { AdminCommissionController } from '../src/modules/orders/presentation/http/controllers/admin-commission.controller.js';
 import type { AdminOrdersController } from '../src/modules/orders/presentation/http/controllers/admin-orders.controller.js';
 import type { OrdersController } from '../src/modules/orders/presentation/http/controllers/orders.controller.js';
 import type { ReviewsController } from '../src/modules/orders/presentation/http/controllers/reviews.controller.js';
+import type { SellerCommissionController } from '../src/modules/orders/presentation/http/controllers/seller-commission.controller.js';
 import type { SellerOrdersController } from '../src/modules/orders/presentation/http/controllers/seller-orders.controller.js';
 import type { AdminShopsController } from '../src/modules/shops/presentation/http/controllers/admin-shops.controller.js';
 import type { ShopsController } from '../src/modules/shops/presentation/http/controllers/shops.controller.js';
@@ -148,6 +151,15 @@ describe('packages/contracts matches the API', () => {
       Answer<AdminOrdersController, 'summary'>
     >().toExtend<contracts.OrderSummary>();
     expectTypeOf<
+      Answer<SellerCommissionController, 'list'>
+    >().toExtend<contracts.CommissionPage>();
+    expectTypeOf<
+      Answer<AdminCommissionController, 'list'>
+    >().toExtend<contracts.CommissionPage>();
+    expectTypeOf<
+      Answer<AdminCommissionController, 'collect'>
+    >().toExtend<contracts.CommissionBill>();
+    expectTypeOf<
       Answer<ReviewsController, 'list'>
     >().toExtend<contracts.ProductReviewPage>();
 
@@ -197,6 +209,7 @@ describe('packages/contracts matches the API', () => {
       MAX_STOCK_QUANTITY,
       SHIPPING_FEE_AMOUNT,
       FREE_SHIPPING_FROM_AMOUNT,
+      COMMISSION_PERCENT,
       IMAGE_MAX_BYTES: MEDIA_MAX_BYTES,
     });
     expect([...contracts.USER_ROLES].sort()).toEqual([...USER_ROLES].sort());

@@ -441,6 +441,56 @@ describe('Orders', () => {
     await get(sellerOrders('/summary'), other).expect(403);
   });
 
+  it('bills the shop for what it delivered and lets an admin mark it collected', async () => {
+    const { shop, platform } = await place();
+    for (const [version, step] of ['confirm', 'ship', 'deliver'].entries())
+      for (const order of [shop, platform])
+        await post(`/admin/orders/${order.id}/${step}`, admin, {
+          version,
+        }).expect(200);
+    const own = `/seller/shops/${shopId}/commission`;
+    const open = await get(own, seller).expect(200);
+    const [{ goodsAmount, month }] = open.body.items;
+    expect(open.body).toMatchObject({
+      items: [
+        {
+          shopId,
+          orders: 1,
+          commissionAmount: Math.floor(goodsAmount * 0.05),
+          status: 'OPEN',
+        },
+      ],
+      total: 1,
+      dueAmount: 0,
+    });
+    const collect = (of: string, token: string) =>
+      post(`/admin/commission/${shopId}/${of}/collect`, token, {});
+    expect((await collect(month, admin).expect(409)).body.code).toBe(
+      'ORDER_STATE_CONFLICT',
+    );
+
+    await context.prisma.order.update({
+      where: { id: shop.id },
+      data: { deliveredAt: new Date('2026-01-15T00:00:00.000Z') },
+    });
+    const due = await get('/admin/commission?status=DUE', admin).expect(200);
+    expect(due.body).toMatchObject({
+      items: [{ shopId, month: '2026-01', status: 'DUE' }],
+      dueAmount: Math.floor(goodsAmount * 0.05),
+    });
+    await collect('2026-01', seller).expect(403);
+    const collected = await collect('2026-01', admin).expect(200);
+    expect(collected.body).toMatchObject({ status: 'COLLECTED' });
+    expect((await get(own, seller).expect(200)).body.dueAmount).toBe(0);
+
+    await collect('2026-13', admin).expect(400);
+    await collect('2025-01', admin).expect(404);
+    await get('/admin/commission?status=LATE', admin).expect(400);
+    await get('/admin/commission', seller).expect(403);
+    await get(own, other).expect(403);
+    await get(own).expect(401);
+  });
+
   it('rejects a stale version', async () => {
     const { shop } = await place();
     await post(sellerOrders(`/${shop.id}/confirm`), seller, {

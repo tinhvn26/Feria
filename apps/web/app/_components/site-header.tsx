@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 import type { User } from "@feria/contracts";
+import { AccountMenu } from "@/app/_components/account-menu";
 import { Logo } from "@/app/_components/logo";
 import { logout } from "@/features/account/actions";
 import { getMe, hasSession } from "@/shared/session/session";
@@ -61,37 +62,38 @@ function AccountLinks({ me }: { me: User | null }) {
   }
 
   return (
-    <details className="group relative">
-      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-full py-1 pr-2 pl-1 hover:bg-white/15 [&::-webkit-details-marker]:hidden">
-        <Avatar name={me.fullName} size="sm" />
-        <span className="hidden max-w-40 truncate text-sm font-medium sm:inline">{me.fullName}</span>
-        <span className="sr-only">Mở menu tài khoản</span>
-      </summary>
-      <div className="absolute right-0 z-20 mt-2 w-56 overflow-hidden rounded-md bg-white text-sm text-zinc-800 shadow-lg ring-1 ring-black/5">
-        <p className="truncate border-b border-zinc-100 px-4 py-3 text-xs text-zinc-500">{me.email}</p>
-        <Link href="/account/orders" className="block px-4 py-3 hover:bg-zinc-50">
-          Đơn mua
+    <AccountMenu
+      summary={
+        <>
+          <Avatar name={me.fullName} size="sm" />
+          <span className="hidden max-w-40 truncate text-sm font-medium sm:inline">{me.fullName}</span>
+          <span className="sr-only">Mở menu tài khoản</span>
+        </>
+      }
+    >
+      <p className="truncate border-b border-zinc-100 px-4 py-3 text-xs text-zinc-500">{me.email}</p>
+      <Link href="/account/orders" className="block px-4 py-3 hover:bg-zinc-50">
+        Đơn mua
+      </Link>
+      <Link href="/account" className="block px-4 py-3 hover:bg-zinc-50">
+        Tài khoản của tôi
+      </Link>
+      <Link href="/seller" className="block px-4 py-3 hover:bg-zinc-50">
+        Kênh người bán
+      </Link>
+      {me.role === "ADMIN" && (
+        <Link href="/admin" className="block px-4 py-3 hover:bg-zinc-50">
+          Trang quản trị
         </Link>
-        <Link href="/account" className="block px-4 py-3 hover:bg-zinc-50">
-          Tài khoản của tôi
-        </Link>
-        <Link href="/seller" className="block px-4 py-3 hover:bg-zinc-50">
-          Kênh người bán
-        </Link>
-        {me.role === "ADMIN" && (
-          <Link href="/admin" className="block px-4 py-3 hover:bg-zinc-50">
-            Trang quản trị
-          </Link>
-        )}
-        <Link href="/account/sessions" className="block px-4 py-3 hover:bg-zinc-50">
-          Thiết bị đăng nhập
-        </Link>
-        <form action={logout}>
-          <button type="submit" className="block w-full px-4 py-3 text-left hover:bg-zinc-50">
-            Đăng xuất
-          </button>
-        </form>
-      </div>
-    </details>
+      )}
+      <Link href="/account/sessions" className="block px-4 py-3 hover:bg-zinc-50">
+        Thiết bị đăng nhập
+      </Link>
+      <form action={logout}>
+        <button type="submit" className="block w-full px-4 py-3 text-left hover:bg-zinc-50">
+          Đăng xuất
+        </button>
+      </form>
+    </AccountMenu>
   );
 }

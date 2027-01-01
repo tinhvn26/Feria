@@ -4,7 +4,7 @@ import { ImageResponse } from "next/og";
 import { Logo } from "@/app/_components/logo";
 import { commitments } from "@/features/policies/components/commitments";
 
-export const alt = "Feria, sàn thương mại điện tử: miễn phí vận chuyển, trả tiền khi nhận hàng";
+export const alt = `Feria, sàn thương mại điện tử: ${commitments.map(({ title }) => title).join(", ")}`;
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 

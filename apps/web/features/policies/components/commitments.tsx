@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { BadgeCheck, HandCoins, PackageX, Truck, type LucideIcon } from "lucide-react";
+import { FREE_SHIPPING_FROM_AMOUNT } from "@feria/contracts";
 
 // Each line restates a policy page; change both together. The share image (app/opengraph-image.tsx) shows them too.
 export const commitments: { icon: LucideIcon; title: string; detail: string; href: string }[] = [
-  { icon: Truck, title: "Miễn phí vận chuyển", detail: "Cho mọi đơn hàng", href: "/thanh-toan-va-giao-hang" },
+  { icon: Truck, title: `Freeship từ ${FREE_SHIPPING_FROM_AMOUNT / 1000}k`, detail: "Tính theo từng shop", href: "/thanh-toan-va-giao-hang" },
   { icon: HandCoins, title: "Trả tiền khi nhận hàng", detail: "Bằng tiền mặt (COD)", href: "/thanh-toan-va-giao-hang" },
   { icon: BadgeCheck, title: "Sản phẩm được duyệt", detail: "Trước khi lên sàn", href: "/dieu-khoan" },
   { icon: PackageX, title: "Huỷ đơn miễn phí", detail: "Khi shop chưa xác nhận", href: "/thanh-toan-va-giao-hang" },

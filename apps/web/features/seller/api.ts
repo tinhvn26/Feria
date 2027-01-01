@@ -1,6 +1,7 @@
 import "server-only";
 import { cache } from "react";
 import type {
+  CommissionPage,
   Order,
   OrderPage,
   OrderStatus,
@@ -57,6 +58,10 @@ export function listShopOrders(shopId: string, query: { status?: OrderStatus; pa
 
 export function shopSummary(shopId: string, days: number): Promise<ApiResult<OrderSummary>> {
   return api<OrderSummary>(`/seller/shops/${shopId}/orders/summary?days=${days}`);
+}
+
+export function shopCommission(shopId: string, page: number, limit: number): Promise<ApiResult<CommissionPage>> {
+  return api<CommissionPage>(`/seller/shops/${shopId}/commission?page=${page}&limit=${limit}`);
 }
 
 /** null when the order does not exist or belongs to another shop (the API answers 404 for both). */

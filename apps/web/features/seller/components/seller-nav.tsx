@@ -8,6 +8,7 @@ const sections = [
   { path: "products", label: "Sản phẩm" },
   { path: "inventory", label: "Kho hàng" },
   { path: "stats", label: "Thống kê" },
+  { path: "commission", label: "Hoa hồng" },
   { path: "settings", label: "Cài đặt shop" },
 ] as const;
 

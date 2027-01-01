@@ -9,7 +9,7 @@
 - **Media:** kiểm tra ảnh thật, tạo ảnh thu nhỏ, tự dọn ảnh không còn ai dùng.
 - **Inventory:** nhiều kho, sổ biến động, giữ hàng có hạn, xuất theo từng kho, worker trả hàng quá hạn, báo cáo tồn kho toàn sàn cho admin.
 - **Cart:** giỏ theo tài khoản, gộp giỏ của khách khi đăng nhập, món vừa mua rời giỏ cùng lúc với việc lưu đơn.
-- **Orders:** đặt hàng tách đơn theo shop, phí ship, vòng đời từ `PLACED` đến `DELIVERED`, huỷ, giao không thành công thì hàng về kho, đánh giá sản phẩm; thống kê bán hàng; API riêng cho người mua, chủ shop và admin.
+- **Orders:** đặt hàng tách đơn theo shop, phí ship, vòng đời từ `PLACED` đến `DELIVERED`, huỷ, giao không thành công thì hàng về kho, đánh giá sản phẩm; thống kê bán hàng; hoa hồng 5% cộng theo tháng cho từng shop, admin đánh dấu đã thu; API riêng cho người mua, chủ shop và admin.
 
 **Frontend:** trang mua hàng, tài khoản, kênh người bán và trang quản trị. Danh sách: [frontend/pages.md](../frontend/pages.md).
 

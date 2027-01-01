@@ -18,7 +18,7 @@ Sơ đồ: [hệ thống](../diagram/system.md), [module](../diagram/modules.md)
 | Web | Next.js 16, cổng 3001 | Không có database. Token đăng nhập nằm trong cookie `httpOnly`, giỏ của khách nằm trong trình duyệt |
 | API | NestJS 12, cổng 3000 | Mọi quy tắc nghiệp vụ |
 | `packages/contracts` | Package TypeScript dùng chung | Hình dạng dữ liệu API trả về và các giới hạn (số dòng giỏ, dạng slug...) |
-| Database | PostgreSQL 18, qua Prisma 7 | [26 bảng](../backend/database.md) |
+| Database | PostgreSQL 18, qua Prisma 7 | [27 bảng](../backend/database.md) |
 | Ảnh | Thư mục trên ổ đĩa của API (`MEDIA_STORAGE_PATH`) | Ảnh gốc và ảnh thu nhỏ |
 | Worker | Chạy chung tiến trình với API | Gửi email, trả lại hàng giữ quá hạn, dọn ảnh thừa. Worker trả hàng có thể [chạy riêng](./data-consistency.md#5-worker) |
 | Email | Máy chủ SMTP bên ngoài | Chỉ dùng khi bật `IDENTITY_MAIL_TRANSPORT=smtp` |

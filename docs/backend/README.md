@@ -6,7 +6,7 @@ Backend nằm ở [apps/api](../../apps/api): NestJS 12, TypeScript ESM (NodeNex
 |---|---|
 | [structure.md](./structure.md) | Cây thư mục, mỗi file làm gì |
 | [api.md](./api.md) | Quy ước chung khi gọi API, giới hạn tần suất, route nào nằm ở module nào |
-| [database.md](./database.md) | 26 bảng, và cách đổi database |
+| [database.md](./database.md) | 27 bảng, và cách đổi database |
 | [identity.md](./identity.md) | Tài khoản, đăng nhập, phiên, quên mật khẩu, quản trị người dùng |
 | [shops.md](./shops.md) | Mở shop, quyền chủ shop, tạm khoá |
 | [catalog.md](./catalog.md) | Danh mục, thương hiệu, sản phẩm, duyệt bài, tìm kiếm, báo giá |

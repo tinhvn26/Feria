@@ -1,6 +1,6 @@
 # Các trang của web
 
-42 trang. Khu cần đăng nhập mà chưa đăng nhập thì được đưa tới `/login`, đăng nhập xong quay lại đúng trang cũ.
+44 trang. Khu cần đăng nhập mà chưa đăng nhập thì được đưa tới `/login`, đăng nhập xong quay lại đúng trang cũ.
 
 ## Ai cũng vào được
 
@@ -41,6 +41,7 @@
 | `/seller/[shopId]/products/new`, `/products/[id]` | Tạo và sửa sản phẩm: ảnh, phân loại, giá; gửi duyệt, xem lý do bị từ chối |
 | `/seller/[shopId]/inventory` | Kho và tồn kho: nhập hàng, điều chỉnh |
 | `/seller/[shopId]/stats` | Doanh thu và số đơn của shop trong 7, 30 hoặc 90 ngày; số đơn theo trạng thái |
+| `/seller/[shopId]/commission` | Hoa hồng của shop theo từng tháng: đang tính, chưa trả, đã trả; tổng đang nợ |
 | `/seller/[shopId]/settings` | Tên và đường dẫn shop |
 
 Chỉ mở được shop **của mình**: shop của người khác trả 404, kể cả với admin. Shop đang bị khoá thì hiện cảnh báo và mọi thao tác bị API từ chối. Chuyển hàng giữa hai kho mới có ở API, chưa có trên web.
@@ -54,6 +55,7 @@ Chỉ mở được shop **của mình**: shop của người khác trả 404, k
 | `/admin/products` | Sản phẩm mọi shop, tìm theo tên, lọc theo trạng thái và shop |
 | `/admin/products/[id]` | Chi tiết sản phẩm: đưa lên sàn, gỡ, lưu trữ, khôi phục; lịch sử ai đã làm gì |
 | `/admin/orders`, `/admin/orders/[id]` | Đơn toàn sàn, tìm theo mã đơn |
+| `/admin/commission` | Hoa hồng mọi shop theo tháng: chưa thu, đang tính, đã thu; đánh dấu đã thu |
 | `/admin/inventory`, `/admin/inventory/[variantId]` | Tồn kho mọi shop (chỉ xem), sổ biến động của một biến thể |
 | `/admin/categories` | Danh mục và thuộc tính phân loại |
 | `/admin/brands` | Thương hiệu |

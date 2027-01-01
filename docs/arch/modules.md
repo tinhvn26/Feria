@@ -12,7 +12,7 @@
 | [Media](../backend/media.md) | File ảnh, ảnh đang được dùng ở đâu | |
 | [Inventory](../backend/inventory.md) | Kho, số lượng tồn, hàng giữ cho đơn | |
 | [Cart](../backend/cart.md) | Món và số lượng trong giỏ của tài khoản | Tên, giá bán (hỏi Catalog lúc xem), tồn kho |
-| [Orders](../backend/orders.md) | Lần đặt hàng, đơn, vòng đời đơn, đánh giá, bản chụp giá và địa chỉ | Tồn kho, giá niêm yết |
+| [Orders](../backend/orders.md) | Lần đặt hàng, đơn, vòng đời đơn, đánh giá, bản chụp giá và địa chỉ, hoa hồng shop nợ sàn | Tồn kho, giá niêm yết |
 
 ## 2. Ai được gọi ai
 

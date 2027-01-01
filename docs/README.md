@@ -17,8 +17,8 @@ Feria là sàn thương mại điện tử nhiều người bán. Trang này gi�
 
 | Phần | Ở đâu | Là gì |
 |---|---|---|
-| Backend | [apps/api](../apps/api) | API NestJS, 7 module, 124 endpoint, 26 bảng PostgreSQL |
-| Frontend | [apps/web](../apps/web) | Web Next.js, 42 trang cho cả bốn nhóm người dùng |
+| Backend | [apps/api](../apps/api) | API NestJS, 7 module, 127 endpoint, 27 bảng PostgreSQL |
+| Frontend | [apps/web](../apps/web) | Web Next.js, 44 trang cho cả bốn nhóm người dùng |
 | Dùng chung | [packages/contracts](../packages/contracts) | Hình dạng dữ liệu và giới hạn mà API và web cùng dùng |
 | Deploy | [deploy](../deploy) | Docker Compose và Caddy |
 | CI | [.github/workflows](../.github/workflows) | Chạy test và build mỗi lần push |

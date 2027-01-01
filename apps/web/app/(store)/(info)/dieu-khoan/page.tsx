@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { COMMISSION_PERCENT } from "@feria/contracts";
 import { DocumentHeader, Section } from "@/features/policies/components/prose";
 
 export const metadata: Metadata = { title: "Điều khoản sử dụng" };
@@ -7,7 +8,7 @@ export const metadata: Metadata = { title: "Điều khoản sử dụng" };
 export default function TermsPage() {
   return (
     <>
-      <DocumentHeader title="Điều khoản sử dụng" updated="02/12/2026" />
+      <DocumentHeader title="Điều khoản sử dụng" updated="01/01/2027" />
 
       <Section title="1. Về Feria">
         <p>
@@ -56,6 +57,10 @@ export default function TermsPage() {
           <li>Mọi tài khoản đều có thể mở shop. Quyền quản lý shop thuộc về chủ shop.</li>
           <li>Sản phẩm mới và các thay đổi của sản phẩm đang bán phải được duyệt trước khi hiển thị.</li>
           <li>Người bán chịu trách nhiệm xác nhận, giao hàng và cập nhật trạng thái đơn đúng thực tế.</li>
+          <li>
+            Mở shop miễn phí. Feria thu hoa hồng {COMMISSION_PERCENT}% tiền hàng của mỗi đơn đã giao, không tính phí vận chuyển. Đơn bị huỷ hoặc bị trả về thì không thu.
+          </li>
+          <li>Hoa hồng được cộng theo tháng. Hết tháng, shop trả khoản này cho Feria. Số tiền từng tháng nằm trong mục Hoa hồng của Kênh người bán.</li>
           <li>Shop vi phạm có thể bị tạm ngừng. Khi đó toàn bộ sản phẩm của shop bị ẩn và không đặt được.</li>
         </ul>
       </Section>

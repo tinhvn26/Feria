@@ -3,7 +3,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Boxes, ClipboardCheck, LayoutDashboard, Package, Receipt, Store, Tags, Users, Warehouse } from "lucide-react";
+import { Boxes, ClipboardCheck, HandCoins, LayoutDashboard, Package, Receipt, Store, Tags, Users, Warehouse } from "lucide-react";
 
 const groups = [
   { title: null, links: [{ href: "/admin", label: "Tổng quan", icon: LayoutDashboard }] },
@@ -17,7 +17,13 @@ const groups = [
       { href: "/admin/brands", label: "Thương hiệu", icon: Tags },
     ],
   },
-  { title: "Bán hàng", links: [{ href: "/admin/orders", label: "Đơn hàng", icon: Receipt }] },
+  {
+    title: "Bán hàng",
+    links: [
+      { href: "/admin/orders", label: "Đơn hàng", icon: Receipt },
+      { href: "/admin/commission", label: "Hoa hồng", icon: HandCoins },
+    ],
+  },
   {
     title: "Người dùng",
     links: [

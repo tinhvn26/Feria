@@ -1,6 +1,6 @@
 # Database
 
-PostgreSQL 18, 26 bảng, một database cho cả hệ thống. Mỗi bảng thuộc đúng một module: chỉ module đó ghi vào bảng, module khác hỏi qua `contracts/` (có [ba chỗ chỉ đọc](../arch/modules.md#3-contract-hiện-có) đi thẳng vào bảng). Sơ đồ quan hệ: [diagram/database.md](../diagram/database.md). Định nghĩa đầy đủ từng cột: [schema.prisma](../../apps/api/prisma/schema.prisma).
+PostgreSQL 18, 27 bảng, một database cho cả hệ thống. Mỗi bảng thuộc đúng một module: chỉ module đó ghi vào bảng, module khác hỏi qua `contracts/` (có [ba chỗ chỉ đọc](../arch/modules.md#3-contract-hiện-có) đi thẳng vào bảng). Sơ đồ quan hệ: [diagram/database.md](../diagram/database.md). Định nghĩa đầy đủ từng cột: [schema.prisma](../../apps/api/prisma/schema.prisma).
 
 ## Các bảng
 
@@ -51,13 +51,14 @@ PostgreSQL 18, 26 bảng, một database cho cả hệ thống. Mỗi bảng thu
 |---|---|
 | `CartItem` | Mỗi dòng là một món trong giỏ của một người |
 | `OrderCheckout` | Một lần bấm đặt hàng, nhận ra nhau bằng `idempotencyKey` |
-| `Order` | Đơn của một shop trong lần đặt đó: trạng thái, tiền hàng, phí ship, địa chỉ, mốc thời gian |
+| `Order` | Đơn của một shop trong lần đặt đó: trạng thái, tiền hàng, phí ship, hoa hồng, địa chỉ, mốc thời gian |
 | `OrderLine` | Từng món trong đơn, chụp lại tên, ảnh, SKU và giá lúc mua |
 | `OrderReview` | Đánh giá của người mua cho một dòng hàng đã nhận |
+| `CommissionPayment` | Tháng hoa hồng mà shop đã trả: số tiền, admin nào ghi nhận, lúc nào. Chưa trả thì không có dòng |
 
 ## Quy ước chung
 
-- Khoá chính là UUID do ứng dụng sinh, trừ các bảng có khoá ghép (`CartItem`, `MediaUsage`), `UserProfile` và `TwoFactor` (dùng `userId`) và `RateLimitBucket`.
+- Khoá chính là UUID do ứng dụng sinh, trừ các bảng có khoá ghép (`CartItem`, `MediaUsage`, `CommissionPayment`), `UserProfile` và `TwoFactor` (dùng `userId`) và `RateLimitBucket`.
 - Tiền là số nguyên VND. Trạng thái là chuỗi, có `CHECK` giới hạn giá trị ở các bảng nghiệp vụ.
 - `version` dùng để chống ghi đè: [arch/data-consistency.md](../arch/data-consistency.md#2-hai-người-sửa-cùng-một-thứ).
 - Điều phải luôn đúng được viết thành `CHECK` trong migration, ví dụ `0 ≤ reserved ≤ onHand` và `lineTotalAmount = unitPriceAmount × quantity`. Prisma không mô tả được `CHECK`, nên muốn xem phải mở file SQL.
@@ -94,3 +95,4 @@ Không dùng `db push`, `migrate reset`, và không xoá database để "sửa" 
 | `20261231000000_media_cleanup` | Cột `MediaAsset.unusedSince`; ghi `MediaUsage` cho ảnh trong các đơn đã có |
 | `20270101000000_order_return` | Trạng thái `RETURNED` cho đơn và lượt giữ hàng, movement `RETURN`, cột `Order.returnReason` và `returnedAt` |
 | `20270101010000_order_shipping_fee` | Cột `Order.shippingFeeAmount`, đơn đã có là 0 |
+| `20270101020000_commission` | Cột `Order.commissionAmount`, đơn đã có là 0; bảng `CommissionPayment` |

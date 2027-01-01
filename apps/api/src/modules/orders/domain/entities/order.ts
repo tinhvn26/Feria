@@ -2,6 +2,7 @@ import {
   OrderStateError,
   OrderValidationError,
 } from '../errors/order.errors.js';
+import { commission } from '../policies/commission.policy.js';
 import { shippingFee } from '../policies/shipping-fee.policy.js';
 
 export type OrderStatus =
@@ -37,6 +38,7 @@ export interface OrderSnapshot {
   lines: OrderLine[];
   subtotalAmount: number;
   shippingFeeAmount: number;
+  commissionAmount: number;
   currency: 'VND';
   shippingAddress: ShippingAddress;
   note: string | null;
@@ -94,6 +96,7 @@ export class Order {
       status: 'PLACED',
       subtotalAmount,
       shippingFeeAmount: shippingFee(subtotalAmount),
+      commissionAmount: rest.shopId === null ? 0 : commission(subtotalAmount),
       currency: 'VND',
       cancelReason: null,
       cancelledBy: null,

@@ -169,15 +169,16 @@ orders/
 ├── orders.module.ts                  # Wiring; dùng CATALOG_PRICING, INVENTORY_RESERVATIONS, SHOP_ACCESS (chưa có contracts/)
 ├── domain/
 │   ├── entities/                     # order.ts (class, máy trạng thái), order-review.ts (đánh giá, che tên người mua)
-│   ├── policies/                     # Validate input, phí ship, khoảng ngày của thống kê
+│   ├── policies/                     # Validate input, phí ship, hoa hồng, khoảng ngày của thống kê
 │   └── errors/
 ├── application/
 │   ├── checkout/                     # Đặt hàng: báo giá, giữ hàng, tách đơn theo shop, idempotency
 │   ├── buyer/ · fulfilment/          # Người mua (xem, huỷ); chủ shop/ADMIN (confirm, ship, deliver, huỷ)
 │   ├── reviews/                      # Đánh giá sản phẩm sau khi nhận hàng
 │   ├── summary/                      # Thống kê: toàn sàn cho ADMIN, riêng shop cho chủ shop
+│   ├── commission/                   # Hoa hồng theo tháng của từng shop, ADMIN đánh dấu đã thu
 │   ├── shared/                       # order-transition (đổi đơn và hàng giữ cùng lúc), fulfilment-scope (shop hay cả sàn), đổi lỗi Catalog/Inventory, view
-│   └── ports/order-unit-of-work.ts   # Unit of work, store, access reader, actor
-├── infrastructure/persistence/       # prisma-order.store.ts, prisma-order-review.store.ts, prisma-order-unit-of-work.ts
-└── presentation/http/                # orders, seller-orders, admin-orders, reviews controller; dto/{orders,reviews}, decorator, filter
+│   └── ports/                        # order-unit-of-work.ts (unit of work, store, access reader, actor), order-summary.reader, commission.store
+├── infrastructure/persistence/       # prisma-order.store.ts, prisma-order-review.store.ts, prisma-order-unit-of-work.ts, prisma-commission.store.ts
+└── presentation/http/                # orders, seller-orders, admin-orders, seller-commission, admin-commission, reviews controller; dto/{orders,reviews}, decorator, filter
 ```

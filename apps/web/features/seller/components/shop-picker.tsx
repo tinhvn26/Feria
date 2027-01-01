@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { ChevronRight, Store } from "lucide-react";
+import { COMMISSION_PERCENT } from "@feria/contracts";
 import { requireMe } from "@/shared/session/session";
 import { Card } from "@/shared/ui/ui";
 import { getMyShops } from "../api";
@@ -36,7 +37,7 @@ export async function ShopPicker() {
           ))}
         </ul>
       )}
-      <Card title={shops.length ? "Mở thêm shop" : "Mở shop"}>
+      <Card title={shops.length ? "Mở thêm shop" : "Mở shop"} description={`Mở shop miễn phí. Feria thu ${COMMISSION_PERCENT}% tiền hàng của mỗi đơn đã giao.`}>
         <ShopForm />
       </Card>
     </div>

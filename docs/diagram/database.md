@@ -1,6 +1,6 @@
 # Sơ đồ database
 
-26 bảng, chia theo nhóm cho dễ đọc. Mỗi bảng chỉ ghi vài cột chính; ý nghĩa từng bảng ở [backend/database.md](../backend/database.md), đủ cột ở [schema.prisma](../../apps/api/prisma/schema.prisma).
+27 bảng, chia theo nhóm cho dễ đọc. Mỗi bảng chỉ ghi vài cột chính; ý nghĩa từng bảng ở [backend/database.md](../backend/database.md), đủ cột ở [schema.prisma](../../apps/api/prisma/schema.prisma).
 
 Cách đọc đường nối: `||` là đúng một, `|o` là không hoặc một, `o{` là không, một hoặc nhiều.
 
@@ -202,6 +202,7 @@ erDiagram
   Order ||--o{ OrderLine : "gồm"
   CatalogVariant ||--o{ OrderLine : "món"
   OrderLine ||--o| OrderReview : "đánh giá"
+  Shop ||--o{ CommissionPayment : "đã trả hoa hồng"
   CatalogProduct ||--o{ OrderReview : "được đánh giá"
   OrderCheckout {
     string id PK
@@ -215,6 +216,7 @@ erDiagram
     string reservationId UK "lượt giữ hàng, không có khoá ngoại"
     int subtotalAmount
     int shippingFeeAmount
+    int commissionAmount
     int version
   }
   OrderLine {
@@ -228,6 +230,12 @@ erDiagram
     string id PK
     int rating "1 đến 5"
     string comment
+  }
+  CommissionPayment {
+    string shopId PK
+    string month PK "YYYY-MM"
+    bigint amount
+    string collectedBy FK "admin đã ghi nhận"
   }
 ```
 

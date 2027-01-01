@@ -23,6 +23,8 @@ API có 124 route. Trang này nói những điều đúng cho mọi route; chi t
 | `/reviews` | Mọi người | 1 | [orders.md](./orders.md#người-mua) |
 | `/seller/shops/:shopId/orders` | Chủ shop, ADMIN | 8 | [orders.md](./orders.md#chủ-shop-và-admin) |
 | `/admin/orders` | ADMIN | 8 | [orders.md](./orders.md#admin) |
+| `/seller/shops/:shopId/commission` | Chủ shop, ADMIN | 1 | [orders.md](./orders.md#hoa-hồng) |
+| `/admin/commission` | ADMIN | 2 | [orders.md](./orders.md#hoa-hồng) |
 
 ## Gửi request
 

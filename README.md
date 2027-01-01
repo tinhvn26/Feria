@@ -102,7 +102,7 @@ Lúc mới cài, sàn chưa có sản phẩm nào: [tạo quản trị viên đ�
 |---|---|
 | Tìm kiếm, lọc, giỏ hàng, đặt hàng nhiều shop | Thanh toán online |
 | Theo dõi, huỷ đơn, đánh giá | Mã giảm giá |
-| Kênh người bán: sản phẩm, kho, đơn hàng, thống kê | Thông báo khi đơn đổi trạng thái |
+| Kênh người bán: sản phẩm, kho, đơn hàng, thống kê, hoa hồng | Thông báo khi đơn đổi trạng thái |
 | Trang quản trị, đăng nhập hai lớp | Giao diện cho hàng của chính Feria |
 
 Dự định tiếp theo: [docs/arch/roadmap.md](docs/arch/roadmap.md).

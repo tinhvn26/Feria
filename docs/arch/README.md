@@ -20,7 +20,7 @@ Sơ đồ: [hệ thống](../diagram/system.md), [module](../diagram/modules.md)
 | `packages/contracts` | Package TypeScript dùng chung | Hình dạng dữ liệu API trả về và các giới hạn (số dòng giỏ, dạng slug...) |
 | Database | PostgreSQL 18, qua Prisma 7 | [26 bảng](../backend/database.md) |
 | Ảnh | Thư mục trên ổ đĩa của API (`MEDIA_STORAGE_PATH`) | Ảnh gốc và ảnh thu nhỏ |
-| Worker | Chạy chung tiến trình với API | Gửi email, trả lại hàng giữ quá hạn. Worker trả hàng có thể [chạy riêng](./data-consistency.md#5-worker) |
+| Worker | Chạy chung tiến trình với API | Gửi email, trả lại hàng giữ quá hạn, dọn ảnh thừa. Worker trả hàng có thể [chạy riêng](./data-consistency.md#5-worker) |
 | Email | Máy chủ SMTP bên ngoài | Chỉ dùng khi bật `IDENTITY_MAIL_TRANSPORT=smtp` |
 | Theo dõi (tuỳ chọn) | `@nestjs/observe` | Gửi thời gian xử lý và lỗi sang NestJS Observe khi đặt `OBSERVE_APP_KEY` và `OBSERVE_APP_SECRET` |
 

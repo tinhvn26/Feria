@@ -42,9 +42,10 @@ Ba chỗ không chạy ở mức `Serializable`:
 |---|---|---|
 | Email (Identity) | Gửi thư đang chờ trong bảng `IdentityMail` qua SMTP, mỗi lượt tối đa 20 thư. Lỗi thì thử lại, chờ tăng dần từ 30 giây, tối đa 8 lần. Chế độ `outbox` thì không chạy | 5 giây |
 | Hết hạn giữ hàng (Inventory) | Chuyển lượt giữ quá hạn sang `EXPIRED` và trả hàng về kho | 30 giây (`INVENTORY_EXPIRY_SWEEP_MS`) |
+| Dọn ảnh thừa (Media) | Xoá ảnh không còn ai dùng đủ 7 ngày: [chi tiết](../backend/media.md#dọn-ảnh-thừa) | 1 giờ |
 
 - **Email là outbox:** thư được ghi cùng transaction với việc cấp mã, nên không có mã nào thiếu thư, cũng không có thư nào mang mã không tồn tại. Worker nhận từng thư theo lượt có thời hạn 2 phút, để hai instance không gửi trùng.
-- Mặc định cả hai worker chạy trong cùng tiến trình với API, và nhiều instance cùng chạy vẫn an toàn.
+- Mặc định cả ba worker chạy trong cùng tiến trình với API, và nhiều instance cùng chạy vẫn an toàn.
 - Để các instance API không cùng quét hàng giữ quá hạn: đặt `INVENTORY_EMBEDDED_WORKER=false` cho chúng và chạy một tiến trình riêng bằng `npm run start:worker` (`src/worker.ts`).
 
 ## 6. Ràng buộc khi làm tiếp

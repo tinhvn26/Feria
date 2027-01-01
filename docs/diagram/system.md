@@ -12,7 +12,7 @@ flowchart LR
     web["Web<br/>Next.js, cổng 3001"]
     subgraph apibox["API, NestJS, cổng 3000"]
       http["HTTP API"]
-      worker["Worker<br/>gửi email, trả hàng giữ quá hạn"]
+      worker["Worker<br/>gửi email, trả hàng giữ quá hạn,<br/>dọn ảnh thừa"]
     end
     db[("PostgreSQL 18")]
     media[("Ảnh trên ổ đĩa")]
@@ -26,6 +26,7 @@ flowchart LR
   http --> db
   http --> media
   worker --> db
+  worker --> media
   worker --> smtp
 ```
 

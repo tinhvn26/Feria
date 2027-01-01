@@ -12,12 +12,18 @@ export interface MediaTransaction {
   lockAccount(userId: string): Promise<void>;
   findById(id: string): Promise<MediaAsset | null>;
   insert(asset: MediaAsset): Promise<MediaAsset>;
-  markDeleted(id: string): Promise<boolean>;
+  /** False while something uses the photo or, with `unusedBefore`, when it became unused after that. */
+  markDeleted(id: string, unusedBefore?: Date): Promise<boolean>;
 }
 
 export interface MediaRepository {
   findById(id: string): Promise<MediaAsset | null>;
   findByIds(ids: readonly string[]): Promise<MediaAsset[]>;
+  /** Records `now` on photos that nothing uses; using one again clears it. */
+  stampUnused(now: Date): Promise<void>;
+  /** Includes photos already deleted whose files are still there. */
+  findUnused(before: Date, limit: number): Promise<MediaAsset[]>;
+  markFilesRemoved(id: string): Promise<void>;
   run<T>(work: (tx: MediaTransaction) => Promise<T>): Promise<T>;
 }
 

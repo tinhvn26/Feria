@@ -13,10 +13,12 @@ export async function bindMediaUsages(
 ): Promise<boolean> {
   const ids = [...new Set(input.assetIds)];
   if (ids.length) {
-    const ready = await tx.mediaAsset.count({
+    // A write, not a count: it locks the photos, so the cleanup cannot delete one meanwhile.
+    const { count } = await tx.mediaAsset.updateMany({
       where: { id: { in: ids }, status: 'READY', shopId: input.shopId },
+      data: { unusedSince: null },
     });
-    if (ready !== ids.length) return false;
+    if (count !== ids.length) return false;
   }
   await releaseMediaUsages(tx, input.kind, [input.resourceId]);
   if (ids.length)
@@ -28,6 +30,35 @@ export async function bindMediaUsages(
       })),
     });
   return true;
+}
+
+const STORED_PHOTO =
+  /\/media\/assets\/([0-9a-f-]{36})\/(?:original|thumbnail)$/;
+
+/** For records that keep a photo's URL. Skips URLs of other sites and photos already deleted. */
+export async function holdMediaUrls(
+  tx: Database,
+  input: {
+    urls: readonly (string | null)[];
+    kind: string;
+    resourceId: string;
+  },
+): Promise<void> {
+  const ids = input.urls.flatMap(
+    (url) => STORED_PHOTO.exec(url ?? '')?.[1] ?? [],
+  );
+  if (!ids.length) return;
+  const assets = await tx.mediaAsset.findMany({
+    where: { id: { in: ids }, status: 'READY' },
+    select: { id: true },
+  });
+  await tx.mediaUsage.createMany({
+    data: assets.map(({ id }) => ({
+      assetId: id,
+      kind: input.kind,
+      resourceId: input.resourceId,
+    })),
+  });
 }
 
 export async function releaseMediaUsages(

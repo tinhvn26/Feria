@@ -4,6 +4,7 @@ import {
   OrderValidationError,
 } from '../errors/order.errors.js';
 import { MAX_ORDER_AMOUNT, Order, type OrderLine } from './order.js';
+import { Voucher } from './voucher.js';
 
 const now = new Date('2026-11-28T10:00:00.000Z');
 const later = new Date('2026-11-28T11:00:00.000Z');
@@ -65,6 +66,49 @@ describe('order entity', () => {
       now,
     });
     expect(order.toSnapshot().commissionAmount).toBe(0);
+  });
+
+  it("takes the shop's voucher off the goods and off what its commission counts", () => {
+    const { lines: _lines, ...order } = placed().toSnapshot();
+    const voucher = Voucher.create(
+      {
+        id: 'voucher-1',
+        shopId: 's1',
+        code: 'TET20',
+        type: 'AMOUNT',
+        value: 20_000,
+        quantity: 1,
+        endsAt: later,
+      },
+      now,
+    );
+    const place = (goods: number, by = voucher) =>
+      Order.place({
+        ...order,
+        lines: [line(1, goods)],
+        voucher: by,
+        now,
+      }).toSnapshot();
+    expect(place(200_000)).toMatchObject({
+      subtotalAmount: 200_000,
+      discountAmount: 20_000,
+      commissionAmount: 9_000,
+      shippingFeeAmount: 30_000,
+      voucherId: 'voucher-1',
+      voucherCode: 'TET20',
+    });
+    // Free shipping looks at the goods before the voucher.
+    expect(place(500_000)).toMatchObject({ shippingFeeAmount: 0 });
+    expect(placed().toSnapshot()).toMatchObject({
+      discountAmount: 0,
+      voucherId: null,
+      voucherCode: null,
+    });
+    const elsewhere = Voucher.restore({
+      ...voucher.toSnapshot(),
+      shopId: 's2',
+    });
+    expect(() => place(200_000, elsewhere)).toThrow(OrderValidationError);
   });
 
   it('rejects a total the database cannot store', () => {

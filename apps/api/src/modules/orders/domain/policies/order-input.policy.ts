@@ -28,7 +28,7 @@ function text(value: unknown, field: string, min: number, max: number) {
   return trimmed;
 }
 
-function int(value: unknown, field: string, min: number, max: number) {
+export function int(value: unknown, field: string, min: number, max: number) {
   if (
     typeof value !== 'number' ||
     !Number.isInteger(value) ||
@@ -61,6 +61,17 @@ export function checkoutLines(value: unknown): CheckoutLineInput[] {
       );
     return line;
   });
+}
+
+/** Sorted, so the same vouchers always make the same request. */
+export function voucherIds(value: unknown): string[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 100)
+    return fail('voucherIds chỉ được tối đa 100 phần tử');
+  const ids = value.map((id: unknown) => text(id, 'voucherId', 1, 100));
+  if (new Set(ids).size !== ids.length)
+    return fail('voucherIds không được trùng nhau');
+  return ids.sort();
 }
 
 export function shippingAddress(value: unknown): ShippingAddress {

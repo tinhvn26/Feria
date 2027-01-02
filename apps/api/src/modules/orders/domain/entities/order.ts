@@ -4,6 +4,7 @@ import {
 } from '../errors/order.errors.js';
 import { commission } from '../policies/commission.policy.js';
 import { shippingFee } from '../policies/shipping-fee.policy.js';
+import type { Voucher } from './voucher.js';
 
 export type OrderStatus =
   'PLACED' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED' | 'RETURNED';
@@ -37,6 +38,9 @@ export interface OrderSnapshot {
   reservationId: string;
   lines: OrderLine[];
   subtotalAmount: number;
+  discountAmount: number;
+  voucherId: string | null;
+  voucherCode: string | null;
   shippingFeeAmount: number;
   commissionAmount: number;
   currency: 'VND';
@@ -77,9 +81,10 @@ export class Order {
     lines: OrderLine[];
     shippingAddress: ShippingAddress;
     note: string | null;
+    voucher?: Voucher;
     now: Date;
   }): Order {
-    const { now, ...rest } = input;
+    const { now, voucher, ...rest } = input;
     if (rest.lines.length === 0)
       throw new OrderValidationError('Đơn hàng phải có ít nhất một dòng');
     const subtotalAmount = rest.lines.reduce(
@@ -91,12 +96,19 @@ export class Order {
       throw new OrderValidationError(
         'Tổng tiền đơn hàng vượt quá mức cho phép; hãy chia thành nhiều đơn',
       );
+    if (voucher && voucher.shopId !== rest.shopId)
+      throw new OrderValidationError('Voucher không thuộc shop của đơn hàng');
+    const discountAmount = voucher?.discountFor(subtotalAmount) ?? 0;
     return Order.restore({
       ...rest,
       status: 'PLACED',
       subtotalAmount,
+      discountAmount,
+      voucherId: voucher?.id ?? null,
+      voucherCode: voucher?.code ?? null,
       shippingFeeAmount: shippingFee(subtotalAmount),
-      commissionAmount: rest.shopId === null ? 0 : commission(subtotalAmount),
+      commissionAmount:
+        rest.shopId === null ? 0 : commission(subtotalAmount - discountAmount),
       currency: 'VND',
       cancelReason: null,
       cancelledBy: null,

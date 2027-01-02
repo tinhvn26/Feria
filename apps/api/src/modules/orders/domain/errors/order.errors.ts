@@ -70,6 +70,22 @@ export class OrderItemUnavailableError extends OrderConflictError {
   }
 }
 
+export class OrderVoucherError extends OrderConflictError {
+  override readonly code = 'ORDER_VOUCHER_UNAVAILABLE';
+  constructor(message = 'Voucher không áp dụng được cho đơn này') {
+    super(message);
+    this.name = 'OrderVoucherError';
+  }
+}
+
+export class VoucherCodeTakenError extends OrderConflictError {
+  override readonly code = 'VOUCHER_CODE_TAKEN';
+  constructor(message = 'Shop đã có voucher mang mã này') {
+    super(message);
+    this.name = 'VoucherCodeTakenError';
+  }
+}
+
 export class OrderOutOfStockError extends OrderConflictError {
   override readonly code = 'ORDER_OUT_OF_STOCK';
   constructor(message = 'Một sản phẩm không đủ hàng') {

@@ -196,6 +196,7 @@ model Shop {
   warehouses         InventoryWarehouse[]
   orders             Order[]
   commissionPayments CommissionPayment[]
+  vouchers           Voucher[]
 
   @@index([ownerId, status])
 }
@@ -368,6 +369,9 @@ model Order {
   status            String
   reservationId     String        @unique
   subtotalAmount    Int
+  discountAmount    Int           @default(0)
+  voucherId         String?
+  voucherCode       String?
   shippingFeeAmount Int           @default(0)
   commissionAmount  Int           @default(0)
   currency          String        @default("VND")
@@ -389,11 +393,32 @@ model Order {
   checkout          OrderCheckout @relation(fields: [checkoutId], references: [id], onDelete: Restrict)
   buyer             User          @relation(fields: [buyerId], references: [id], onDelete: Restrict)
   shop              Shop?         @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  voucher           Voucher?      @relation(fields: [voucherId], references: [id], onDelete: Restrict)
   lines             OrderLine[]
 
   @@index([buyerId, createdAt])
   @@index([shopId, status, createdAt])
   @@index([checkoutId])
+}
+
+model Voucher {
+  id                String    @id
+  shopId            String
+  code              String
+  type              String
+  value             Int
+  maxDiscountAmount Int?
+  minGoodsAmount    Int       @default(0)
+  quantity          Int
+  startsAt          DateTime
+  endsAt            DateTime
+  stoppedAt         DateTime?
+  createdAt         DateTime  @default(now())
+  shop              Shop      @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  orders            Order[]
+
+  @@unique([shopId, code])
+  @@index([shopId, createdAt])
 }
 
 model CommissionPayment {

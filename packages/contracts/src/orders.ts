@@ -13,7 +13,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 /** Each order (one per shop) pays this, unless its goods reach FREE_SHIPPING_FROM_AMOUNT. */
 export const SHIPPING_FEE_AMOUNT = 30_000;
 export const FREE_SHIPPING_FROM_AMOUNT = 500_000;
-/** Share of the goods money a shop owes the marketplace for each delivered order. */
+/** Share of the goods money, less the voucher, a shop owes the marketplace for each delivered order. */
 export const COMMISSION_PERCENT = 5;
 
 export interface OrderLine {
@@ -38,8 +38,11 @@ export interface Order {
   lines: OrderLine[];
   /** The goods alone. */
   subtotalAmount: number;
+  /** What the shop's voucher takes off the goods; 0 without one. */
+  discountAmount: number;
+  voucherCode: string | null;
   shippingFeeAmount: number;
-  /** Goods plus shipping: what the buyer pays on delivery. */
+  /** Goods less the discount, plus shipping: what the buyer pays on delivery. */
   totalAmount: number;
   currency: 'VND';
   shippingAddress: {
@@ -72,7 +75,7 @@ export interface OrderSummary {
     date: string;
     placed: number;
     delivered: number;
-    /** Goods money of the orders delivered that day, without shipping. */
+    /** Goods money of the orders delivered that day, less vouchers, without shipping. */
     revenueAmount: number;
   }[];
   /** Every order ever placed, by its status now. */
@@ -90,7 +93,7 @@ export interface CommissionBill {
   /** YYYY-MM. */
   month: string;
   orders: number;
-  /** Goods money of those orders, without shipping. */
+  /** Goods money of those orders, less vouchers, without shipping. */
   goodsAmount: number;
   commissionAmount: number;
   status: CommissionStatus;

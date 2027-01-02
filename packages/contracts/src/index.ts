@@ -7,3 +7,4 @@ export * from './identity.js';
 export * from './inventory.js';
 export * from './orders.js';
 export * from './shops.js';
+export * from './vouchers.js';
